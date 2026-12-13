@@ -73,11 +73,14 @@ lacked). The script therefore hands over the item each recipe makes (`wantedName
 item's use spell out of the candidates. A name still shared by several spells is left out rather than
 guessed. The run after that login writes those books. (2026-11-13: 116 names handed over.)
 
-A book that still lacks recipes after that is handled like this: one that lacks at most
-three such recipes is still written for a member who has no book yet, marked `partial = <how many
-are missing>`. Such a partial book never replaces an existing list, and the next run completes it as
-soon as Guildy has seen the missing recipes once (checked 2026-11-13: 189 complete and 49 partial
-books, 242 of 250 in the crafting professions). A book read in the game after the member's last login
+A book that still lacks recipes after that is written without them, marked `partial = <how many
+are missing>`: a name Guildy never saw, and one that stands for more spells than the book has of it
+(Forever has a few crafts twice, "Strahlende Handschuhe" 16654 and 1257478), are left out rather than
+guessed. Until 2026-12-13 a book that lacked more than three recipes was not written at all. A partial
+book never replaces a list without the mark; a newer reading replaces a partial one, and the next run
+completes it as soon as Guildy has seen the missing recipes once (checked 2026-11-13: 189 complete
+and 49 partial books, 242 of 250 in the crafting professions). Only a book of which not one recipe
+can be translated stays unwritten; the script lists those under "Hinweise". A book read in the game after the member's last login
 is never replaced. Mining gets its smelting book; the API also lists Mining's own ranks among its
 recipes, which no book in the game contains, so the script drops recipes named like their profession.
 Herbalism, skinning and fishing get no list. Specializations follow the game's rules (`Core/Specs.lua`): the API replaces one
@@ -88,8 +91,8 @@ The API has gaps:
 
 - It returns only part of the statistics, and none of the gold statistics. Stored values that the
   API leaves out are kept, and API values replace only the ones it returns.
-- A recipe whose name Guildy has never seen cannot be translated; a book that lacks more than three
-  of them waits until Guildy has seen them once, in any member's book.
+- A recipe whose name Guildy has never seen cannot be translated; the book is written without it
+  until Guildy has seen it once, in any member's book.
 - A member whose first record comes from the API has no gold values until Guildy reads them in the
   game.
 

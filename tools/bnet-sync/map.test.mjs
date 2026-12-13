@@ -221,11 +221,28 @@ test('updateProfessions writes a complete book and the specialization', () => {
   assert.equal(rec.get('spec').get('ts'), TS)
 })
 
-test('updateProfessions writes no book of which more than three recipes have no known name', () => {
+test('updateProfessions writes a book however many recipes have no known name, without them', () => {
   const member = toLua({ name: 'Au Tsch', profs: {} })
   updateProfessions(member, [{ skillLine: 202, rank: 264, max: 300,
     recipes: ['Sappeurladung', 'Unbekannt 1', 'Unbekannt 2', 'Unbekannt 3', 'Unbekannt 4'] }], TS, nameBridge(bridgeDb()))
+  const rec = member.get('profs').get(202)
+  assert.deepEqual(rec.get('recipes').arr, [12760])
+  assert.equal(rec.get('partial'), 4)
+})
+
+test('updateProfessions writes no book when not one recipe has a known name', () => {
+  const member = toLua({ name: 'Au Tsch', profs: {} })
+  updateProfessions(member, [{ skillLine: 202, rank: 264, max: 300, recipes: ['Unbekannt 1', null] }], TS, nameBridge(bridgeDb()))
   assert.equal(member.get('profs').get(202).get('recipes'), undefined)
+})
+
+test('updateProfessions renews a partial book with a newer reading of the API', () => {
+  const member = toLua({ name: 'Zera Tops', profs: { 202: { rank: 165, max: 225, ts: TS, src: 'relay', recipes: [12760], partial: 1 } } })
+  // a recipe learned since: the list grows, the one still unknown stays out
+  updateProfessions(member, [{ skillLine: 202, rank: 170, max: 225, recipes: ['Sappeurladung', 'Goblin-Mörser', 'Unbekannt'] }], TS + 10, nameBridge(bridgeDb()))
+  const rec = member.get('profs').get(202)
+  assert.deepEqual(rec.get('recipes').arr, [12716, 12760])
+  assert.equal(rec.get('partial'), 1)
 })
 
 test('updateProfessions writes a partial book for a member without one, marked with what it lacks', () => {

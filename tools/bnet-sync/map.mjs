@@ -409,7 +409,7 @@ export function apiLocale(locale) {
 
 // The recipe names as spell IDs, and how many could not be translated (a name Guildy never saw, or one
 // that stands for more spells than the book has of it)
-function translate(names, bridge) {
+export function translate(names, bridge) {
   const count = new Map()
   for (const name of names) count.set(name, (count.get(name) ?? 0) + 1)
   const ids = []
@@ -422,8 +422,6 @@ function translate(names, bridge) {
   return { ids: [...new Set(ids)].sort((a, b) => a - b), missing }
 }
 
-// A book that lacks at most this many recipes is still written for a member without one ("partial")
-export const MAX_MISSING = 3
 
 // Specialization like Specs.Merge with src "api": over a book whatever its age, over the game's own
 // word only when newer. Returns true when it changed.
@@ -443,7 +441,8 @@ function writeSpec(rec, skillLine, name, bridge, ts) {
 
 // Stores profession ranks like Professions.Merge with src "relay": a stored record that is newer or as
 // new wins, the stored recipes and specialization are kept. With a name bridge it also writes the book
-// (complete or not at all, never over one read in the game after the login) and the specialization.
+// (complete, or without the recipes it cannot translate, marked partial; never over one read in the
+// game after the login) and the specialization.
 // Returns true when anything changed.
 export function updateProfessions(member, list, ts, bridge = null) {
   const profs = member.table('profs')
@@ -460,7 +459,11 @@ export function updateProfessions(member, list, ts, bridge = null) {
       fresh.set('max', max)
       fresh.set('ts', ts)
       fresh.set('src', 'relay')
-      if (rec instanceof LuaTable && rec.get('recipes') instanceof LuaTable) fresh.set('recipes', rec.get('recipes'))
+      if (rec instanceof LuaTable && rec.get('recipes') instanceof LuaTable) {
+        fresh.set('recipes', rec.get('recipes'))
+        // a book this script wrote without some recipes stays its own, for the next run to renew
+        if (typeof rec.get('partial') === 'number') fresh.set('partial', rec.get('partial'))
+      }
       if (rec instanceof LuaTable && rec.get('spec') instanceof LuaTable) fresh.set('spec', rec.get('spec'))
       profs.set(skillLine, fresh)
       rec = fresh
@@ -486,9 +489,10 @@ export function updateProfessions(member, list, ts, bridge = null) {
           rec.set('partial', null)
           completed = true
         }
-      } else if (missing <= MAX_MISSING && ids.length > 0) {
-        // partial: only where there is no book yet, or a partial one that lacks more
-        if (!hadList || (wasPartial && missing < lacked)) {
+      } else if (ids.length > 0) {
+        // partial, the recipes it cannot translate left out (an unknown name, or one that stands for
+        // more spells than the book has of it): only where there is no book yet, or over a partial one
+        if (!hadList || (wasPartial && !(same && missing === lacked))) {
           rec.set('recipes', toLua(ids))
           rec.set('partial', missing)
           completed = true

@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { parse, serialize, LuaTable } from './lua.mjs'
 import * as log from './log.mjs'
-import { pvpRankValues, PVP_RANK, gearValues, statValues, professions, updateStats, updateProfessions, nameBridge, apiLocale, wantNames, localize, MAX_MISSING, BOOK_SKILLS, EN_PROFESSIONS, nameKey, slugOf, guildSlug, toBytes, fromBytes, gearRecord, updateGear, enchantTexts, craftItems, talentRecord, talentTrees, classSpecs, staticNamespaceOf, updateTalents, talentNames, knownTreeNames, CLASS_FILES } from './map.mjs'
+import { pvpRankValues, PVP_RANK, gearValues, statValues, professions, updateStats, updateProfessions, nameBridge, apiLocale, wantNames, localize, translate, BOOK_SKILLS, EN_PROFESSIONS, nameKey, slugOf, guildSlug, toBytes, fromBytes, gearRecord, updateGear, enchantTexts, craftItems, talentRecord, talentTrees, classSpecs, staticNamespaceOf, updateTalents, talentNames, knownTreeNames, CLASS_FILES } from './map.mjs'
 
 const args = process.argv.slice(2)
 const flag = name => args.includes(name)
@@ -204,7 +204,7 @@ async function fillLevels(equipment) {
 
 accessToken = await token()
 const now = Math.floor(Date.now() / 1000)
-const totals = { members: 0, added: 0, stats: 0, profs: 0, books: 0, partial: 0, bookCandidates: 0, gear: 0, talents: 0, ranks: 0, missing: [], failed: [], dropped: [], noLevel: [], filled: 0 }
+const totals = { members: 0, added: 0, stats: 0, profs: 0, books: 0, partial: 0, left: 0, empty: [], bookCandidates: 0, gear: 0, talents: 0, ranks: 0, missing: [], failed: [], noLevel: [], filled: 0 }
 const notes = [] // remarks found on the way, shown with the result
 log.section('Gilden')
 let rankShapeShown = false
@@ -308,18 +308,16 @@ for (const guildKey of db.get('guilds').keys()) {
           }
           if (!BOOK_SKILLS.has(entry.skillLine)) continue
           totals.bookCandidates++
-          // a recipe without a name in the client's language (null) counts as missing like an unknown name
-          const unseen = entry.recipes ? entry.recipes.filter(name => name === null || bridge.spells(name).length === 0) : null
+          // missing: a recipe without a name in the client's language (null), an unknown name, or one
+          // that stands for more spells than the book has of it
           entry.recipes?.forEach((name, i) => { if (name !== null && bridge.spells(name).length === 0) unknownNames.set(name, ids[i]) })
-          const unknown = unseen ? unseen.length : Infinity
+          const unknown = entry.recipes ? translate(entry.recipes, bridge).missing : 0
           if (unknown === 0) totals.books++
-          else if (unknown <= MAX_MISSING) totals.partial++
-          else {
-            // not written: say whose and why, instead of a book quietly missing from the count
-            const nameless = (entry.recipes ?? []).filter(name => name === null).length
-            totals.dropped.push(`${display} (${EN_PROFESSIONS[entry.skillLine] ?? entry.skillLine}): ${unknown} von ${ids.length} Rezepten`
-              + ` nicht übersetzbar${nameless ? `, ${nameless} ohne Namen in der Sprache des Spiels` : ''}`)
-          }
+          else if (unknown < ids.length) {
+            // written without the recipes it cannot translate, completed once Guildy has seen them
+            totals.partial++
+            totals.left += unknown
+          } else totals.empty.push(`${display} (${EN_PROFESSIONS[entry.skillLine] ?? entry.skillLine}, ${ids.length} Rezepte)`)
         }
         if (updateProfessions(member, list, ts, bridge)) totals.profs++
       }
@@ -346,7 +344,7 @@ log.row('Rezepte mit Gegenstand', new Set(crafts.map(c => c[0])).size)
 if (bridge) {
   log.section('Rezeptbücher', `${namesLooked} Rezeptnamen neu nachgeschlagen`)
   log.row('vollständig', totals.books, `von ${totals.bookCandidates}`)
-  log.row(`bis zu ${MAX_MISSING} Rezepte fehlen`, totals.partial, 'vollständig, sobald Guildy sie im Spiel in einem Buch liest')
+  log.row('ohne unbekannte Rezepte', totals.partial, `${totals.left} Rezepte ausgelassen · vollständig, sobald Guildy sie im Spiel kennt`)
 }
 // from the next login on Guildy saves the names this needs, and looks for those it never saw
 const madeItems = new Map()
@@ -364,11 +362,11 @@ if (bridge) {
 wantNames(db, [...unknownNames.keys()], bridge?.locale, madeItems)
 if (bridge && unknownNames.size) log.row('unbekannte Rezeptnamen', unknownNames.size, 'Guildy sucht sie beim nächsten Login, der Lauf danach schreibt die Bücher')
 
-if (totals.missing.length || totals.noLevel.length || totals.failed.length || totals.dropped.length || notes.length) {
+if (totals.missing.length || totals.noLevel.length || totals.failed.length || totals.empty.length || notes.length) {
   log.section('Hinweise')
   log.warn('Kein API-Profil (umbenannt, gelöscht oder privat)', totals.missing)
   log.warn('Ausrüstung ohne Item-Level, auch nicht nachschlagbar – Item-Level bleibt wie es war', totals.noLevel)
-  for (const line of totals.dropped) log.note(`Buch nicht geschrieben: ${line}`)
+  log.warn('Buch leer – kein Rezept übersetzbar', totals.empty)
   for (const line of notes) log.note(line)
   log.fail('Fehlgeschlagen', totals.failed)
 }
