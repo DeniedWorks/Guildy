@@ -197,9 +197,12 @@ ns.On("GEAR", function() gearVersion = gearVersion + 1 end)
 local function GuildData()
   local d = guildData
   local guild = ns.GuildData()
-  if d.stats ~= ns.GameStats.version or d.roster ~= ns.Roster.version or d.guild ~= guild or d.anon ~= ns.Anon.on then
-    d.stats, d.roster, d.guild, d.anon = ns.GameStats.version, ns.Roster.version, guild, ns.Anon.on
-    d.entries, d.rankings, d.firstTitles, d.ready, d.gear = ns.GameStats.Entries(), {}, nil, {}, -1
+  -- (the families too: an account-wide statistic ranks players, Stats.ACCOUNT)
+  local mains = ns.GameActivity.Get().mains
+  if d.stats ~= ns.GameStats.version or d.roster ~= ns.Roster.version or d.guild ~= guild or d.anon ~= ns.Anon.on
+    or d.mains ~= mains then
+    d.stats, d.roster, d.guild, d.anon, d.mains = ns.GameStats.version, ns.Roster.version, guild, ns.Anon.on, mains
+    d.entries, d.rankings, d.firstTitles, d.ready, d.gear = ns.GameStats.FameEntries(), {}, nil, {}, -1
   end
   if d.gear ~= gearVersion then d.gear, d.ready, d.top = gearVersion, {}, nil end
   return d
@@ -212,7 +215,10 @@ local function Place(key, id)
   if not ranking then
     local list = ns.Stats.Ranking(d.entries, id, "all", ns.Now(), ns.GameStats.Date)
     local places = {}
-    for i, row in ipairs(list) do places[row.key] = i end
+    for i, row in ipairs(list) do
+      places[row.key] = i
+      for key in pairs(row.keys or {}) do places[key] = i end -- a twink has its player's place
+    end
     ranking = { list = list, places = places }
     d.rankings[id] = ranking
   end

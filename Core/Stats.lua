@@ -851,13 +851,47 @@ function Stats.MonthStart(months, month, id)
   return StatValue(snap.v, id), snap.ts
 end
 
--- Ranking of a statistic over records { {key, name, rec} }: { {key, name, value, rec} } sorted desc
+-- Statistics the game counts for the account, not the character: every character of a player shows the
+-- same number (mounts, seen in the author's guild 2026-12-14: whole families on 2 or 3), so the Hall of
+-- Fame counts them once per player (CurseForge, theAnton81). Pets once Forever counts them.
+Stats.ACCOUNT = { [339] = true, [338] = true }
+
+-- One row per player of an account-wide statistic: the rows of a family (row.main, Family.Mains) become
+-- the main's row, or the highest one's when the main has no value, with the family's highest value (a
+-- twink read later can be ahead of the main); keys = the set of the family's members in the list
+local function OnePerPlayer(list)
+  local byPlayer, out = {}, {}
+  for _, row in ipairs(list) do
+    local player = row.main or row.key
+    local kept = byPlayer[player]
+    if not kept then
+      row.keys = { [row.key] = true }
+      byPlayer[player] = row
+      out[#out + 1] = row
+    else
+      kept.keys[row.key] = true
+      local best = math.max(kept.value, row.value)
+      local mainRow = kept.key ~= player and (row.key == player or row.value > kept.value)
+      if mainRow then
+        kept.key, kept.name, kept.rec = row.key, row.name, row.rec
+      end
+      kept.value = best
+    end
+  end
+  return out
+end
+
+-- Ranking of a statistic over records { {key, name, rec, main?} }: { {key, name, value, rec, keys?} } sorted
+-- desc; an account-wide statistic (Stats.ACCOUNT) has one row per player
 function Stats.Ranking(entries, id, period, now, date)
   local list = {}
   for _, entry in ipairs(entries) do
     local value = Stats.Value(entry.rec, id, period, now, date)
-    if value then list[#list + 1] = { key = entry.key, name = entry.name, value = value, rec = entry.rec } end
+    if value then
+      list[#list + 1] = { key = entry.key, name = entry.name, value = value, rec = entry.rec, main = entry.main }
+    end
   end
+  if Stats.ACCOUNT[id] then list = OnePerPlayer(list) end
   table.sort(list, function(a, b)
     if a.value ~= b.value then return a.value > b.value end
     return a.name < b.name
@@ -875,10 +909,16 @@ function Stats.FirstTitles(entries, now, date)
   for _, fame in ipairs(Stats.PAGES) do
     for _, title in ipairs(fame.titles or {}) do
       local top, best
-      for _, entry in ipairs(entries) do
-        local value = Stats.Value(entry.rec, title.stat, "all", now, date)
-        if value and (not top or value > best or (value == best and entry.name < top.name)) then
-          top, best = entry, value
+      if Stats.ACCOUNT[title.stat] then
+        -- once per player: the ranking's first row (its main)
+        local first = Stats.Ranking(entries, title.stat, "all", now, date)[1]
+        if first then top, best = first, first.value end
+      else
+        for _, entry in ipairs(entries) do
+          local value = Stats.Value(entry.rec, title.stat, "all", now, date)
+          if value and (not top or value > best or (value == best and entry.name < top.name)) then
+            top, best = entry, value
+          end
         end
       end
       if top and best > 0 and not titles[top.key] then titles[top.key] = title.key end

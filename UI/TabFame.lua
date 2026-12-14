@@ -249,7 +249,7 @@ end
 -- Guild total of a tile's statistic over all time, as its tile shows it ("–" while nobody has it):
 -- the sum over the members; for "dungeons" the dungeons anybody cleared
 function UI.Fame.TileValue(id)
-  local entries = ns.GameStats.Entries()
+  local entries = ns.GameStats.FameEntries()
   if id == "dungeons" then
     local count, known = 0, false
     for _, dungeon in ipairs(S.DUNGEONS) do
@@ -1547,7 +1547,7 @@ local function MemberTable(titleText, cols, fill)
     self.boardMax = ranking[1] and ranking[1].value or 0
     local myKey, myPlace, myValue = ns.Names.Key(ns.PlayerName()), nil, nil
     for i, row in ipairs(ranking) do
-      if row.key == myKey then myPlace, myValue = i, row.value end
+      if row.key == myKey or (row.keys and row.keys[myKey]) then myPlace, myValue = i, row.value end
     end
     local tiles = self.BoardTiles
     tiles[1].Value:SetText(Format(id, total))
@@ -1581,7 +1581,7 @@ local function MemberTable(titleText, cols, fill)
     S.SetFaction((ns.Try(rawget(_G, "UnitFactionGroup"), "player")))
     self.Period:SetValue(self.period)
     self.Pages:SetValue(self.page)
-    local entries = ns.GameStats.Entries()
+    local entries = ns.GameStats.FameEntries()
     local counts = { self = 0, seen = 0, relay = 0 }
     for _, entry in ipairs(entries) do
       local src = entry.rec.src or "relay"

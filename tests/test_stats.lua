@@ -111,6 +111,33 @@ T.describe("Stats ranking", function()
     T.eq(ranking[1].name, "B")
     T.eq(Stats.Total(ranking), 40)
   end)
+
+  local function Entry(key, main, values)
+    return { key = key, name = key:upper(), main = main, rec = { ts = NOV, v = values, months = {} } }
+  end
+  T.it("counts an account-wide statistic once per player: the main, with the family's highest value", function()
+    local entries = {
+      Entry("alt", "main", { [339] = 5, [98] = 7 }), -- read after the main: ahead of it
+      Entry("main", "main", { [339] = 3, [98] = 2 }),
+      Entry("solo", nil, { [339] = 4 }),
+      Entry("twink", "gone", { [339] = 2 }), -- the main has no statistics: the twink stands for the player
+      Entry("twink2", "gone", { [339] = 1 }),
+    }
+    local ranking = Stats.Ranking(entries, 339, "all", NOV, date)
+    T.eq(#ranking, 3)
+    T.eq(ranking[1].key, "main")
+    T.eq(ranking[1].value, 5)
+    T.eq(ranking[1].keys, { alt = true, main = true })
+    T.eq(ranking[2].key, "solo")
+    T.eq(ranking[3].key, "twink")
+    T.eq(ranking[3].value, 2)
+    T.eq(Stats.Total(ranking), 11)
+    -- a character's own statistic still counts every character
+    T.eq(#Stats.Ranking(entries, 98, "all", NOV, date), 5)
+    -- the mounts title goes to the main, not the twink ahead of it
+    T.eq(Stats.FirstTitles({ Entry("alt", "main", { [339] = 5 }), Entry("main", "main", { [339] = 3 }) }, NOV, date),
+      { main = "MOUNTS" })
+  end)
 end)
 
 T.describe("Stats pages and gear", function()

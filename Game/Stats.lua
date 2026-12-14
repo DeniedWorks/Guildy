@@ -821,4 +821,14 @@ function GameStats.Entries()
   return list
 end
 
+-- Entries() with each one's main (entry.main, Family.Mains through GameActivity): what the Hall of Fame
+-- ranks, so an account-wide statistic counts once per player (Stats.ACCOUNT). Not Entries() itself: the
+-- activity cache is worked out from that.
+function GameStats.FameEntries()
+  local list = GameStats.Entries()
+  local mains = ns.GameActivity.Get().mains or {}
+  for _, entry in ipairs(list) do entry.main = mains[entry.key] end
+  return list
+end
+
 function GameStats.Date(fmt, ts) return GameDate(fmt, ts) end
