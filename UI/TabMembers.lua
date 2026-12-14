@@ -86,8 +86,8 @@ end
 
 -- A member's name cell in a style: text (class icon, name) and the cell's alpha. Shared with the
 -- preview in Guildy's options.
--- Blizzard's marks before a member's name, as its own guild and community lists show them: the crown
--- for the guild master, the hollow one for officers (Roster.IsOfficerRank), nothing for the rest
+-- Blizzard's rank marks for a member's name: the crown for the guild master, the hollow one for officers
+-- (Roster.IsOfficerRank), nothing for the rest
 local LEADER_MARK = "|TInterface\\GroupFrame\\UI-Group-LeaderIcon:0|t "
 local OFFICER_MARK = "|TInterface\\GroupFrame\\UI-Group-AssistantIcon:0|t "
 
@@ -95,6 +95,16 @@ function UI.RankMark(rankIndex)
   if rankIndex == 0 then return LEADER_MARK end
   if type(rankIndex) == "number" and ns.Roster.IsOfficerRank(rankIndex) then return OFFICER_MARK end
   return ""
+end
+
+-- A member's name (text) with its rank mark: after it, as Blizzard's guild and community list has it, so
+-- the names stand in line (CurseForge, theAnton81), or before it when the player switched that off
+-- (settings.rankMarkRight = false, Guildy's options)
+function UI.WithRankMark(text, rankIndex)
+  local mark = UI.RankMark(rankIndex)
+  if mark == "" then return text end
+  if ns.Settings().rankMarkRight == false then return mark .. text end
+  return text .. " " .. mark:sub(1, -2)
 end
 
 function UI.MemberNameText(name, classFile, online, style)
@@ -688,7 +698,7 @@ local function Build(panel)
     -- a folded main shows how many hang on it. A main online on a twink (item.via) has its name lit; the
     -- rest of its row stays grey, it is the main's own (offline) data.
     local name, nameAlpha = UI.MemberNameText(m.name, m.classFile, m.online or item.via ~= nil, view.style)
-    name = UI.RankMark(m.rankIndex) .. name
+    name = UI.WithRankMark(name, m.rankIndex)
     if item.child then
       name = "      " .. name .. "  |cff8f8268" .. L.TWINK .. "|r"
     elseif m.mainKey and m.mainKey ~= m.key then

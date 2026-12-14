@@ -1,4 +1,4 @@
--- Marks before members' names in the chat tab's list and the members list (UI.RankMark): Blizzard's crown
+-- Rank marks at members' names in the chat tab's list and the members list (UI.RankMark): Blizzard's crown
 -- for the guild master, the hollow one for officer ranks (the rank may read officer chat), none for others.
 local T = ...
 
@@ -37,6 +37,15 @@ T.describe("Rank marks before names", function()
     T.eq(ns.UI.RankMark(2), "", "kept until the next scan")
     ns.Roster.Scan()
     T.truthy(ns.UI.RankMark(2):find("UI-Group-AssistantIcon", 1, true), "after the scan")
+  end)
+
+  T.it("puts the mark after the name when the player wants the names in line", function()
+    local crown = ns.UI.RankMark(0)
+    T.eq(ns.UI.WithRankMark("Ran Fred", 0), "Ran Fred " .. crown:sub(1, -2), "after the name by default")
+    ns.Settings().rankMarkRight = false
+    T.eq(ns.UI.WithRankMark("Ran Fred", 0), crown .. "Ran Fred", "before the name, switched off")
+    T.eq(ns.UI.WithRankMark("Tolk Farron", 5), "Tolk Farron", "no mark, nothing added")
+    ns.Settings().rankMarkRight = nil
   end)
 
   T.it("counts the guild master and the rank below when the game gives no flags", function()

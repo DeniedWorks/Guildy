@@ -313,7 +313,7 @@ local function Build(panel)
     row.Level:SetText(m.level)
     -- an alt shows its main dimmed after its name ("Forever Andy · Ran Fred"): who is behind the twink
     -- (CurseForge, 2026-12-14); cut off at the end when the row is short, the alt's name stays whole
-    local name = UI.RankMark(m.rankIndex) .. W.ClassName(m.name, m.classFile)
+    local name = UI.WithRankMark(W.ClassName(m.name, m.classFile), m.rankIndex)
     local mainKey = ns.GameActivity.MainOf(m.key)
     local main = mainKey and ns.Roster.Find(mainKey)
     if main then name = name .. "|cff8f8268" .. L.SEP .. (ns.DisplayName(main.name) or main.name) .. "|r" end

@@ -2311,6 +2311,19 @@ T.describe("Hall of Fame", function()
       end
     end
     T.eq(behind, true)
+    -- the rank mark after the name, as in Blizzard's list; before it when switched off (Ran Fred is an officer)
+    local function OfficerRow()
+      chat:Refresh()
+      for _, row in ipairs(chat.List.rows) do
+        local text = row:IsShown() and row.member and row.Name:GetText()
+        if text and text:find("UI-Group-AssistantIcon", 1, true) then return text end
+      end
+    end
+    local after = OfficerRow() or ""
+    T.truthy(after:find("AssistantIcon", 1, true) and not after:find("^|T"), "after the name by default: " .. after)
+    ns.Settings().rankMarkRight = false
+    T.truthy((OfficerRow() or ""):find("^|T"), "before the name, switched off")
+    ns.Settings().rankMarkRight = nil
     ns.UI.SelectTab("members")
     Toggle(lists.Twinks, false)
     ns.DB().myMains = keptMains

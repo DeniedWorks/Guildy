@@ -311,7 +311,7 @@ local function BuildGeneral(panel)
     settings.memberNoNote, settings.memberSort, settings.memberOnline, settings.memberFold = nil, nil, nil, nil
     settings.overviewPhase, settings.bank, settings.bankOpen, settings.blizzardWindow = nil, nil, nil, nil
     settings.startTab, settings.leftTab, settings.awaySummary, settings.awayMode = nil, nil, nil, nil
-    settings.ding60, settings.ding60Post = nil, nil -- ding60Post: the guild chat line of 1.9.4 and before
+    settings.ding60, settings.ding60Post, settings.rankMarkRight = nil, nil, nil -- ding60Post: the guild chat line of 1.9.4 and before
     UI.SetScale(nil)
     RefreshTab("bank")
     if options.Panels.bank then options.Panels.bank:Refresh() end
@@ -475,14 +475,27 @@ local function BuildColumns(panel)
   local noNoteTip = W.Text(panel, "GameFontDisableSmall", L.OPTIONS_NO_NOTE_MARK_TIP)
   noNoteTip:SetPoint("TOPLEFT", panel.NoNoteMark, "BOTTOMLEFT", 26, -2)
   noNoteTip:SetPoint("RIGHT", -12, 0)
+  -- the crown and the officer mark after the name, so the names stand in line, as in Blizzard's list
+  -- (settings.rankMarkRight, UI.WithRankMark: the members list and the chat tab's list; on by default,
+  -- false is before the name)
+  panel.RankRight = Check(panel, L.OPTIONS_RANK_RIGHT, function(self)
+    ns.Settings().rankMarkRight = Off(self)
+    RefreshTab("members")
+    RefreshTab("chat")
+  end)
+  panel.RankRight:SetPoint("TOPLEFT", noNoteTip, "BOTTOMLEFT", -26, -8)
+  local rankTip = W.Text(panel, "GameFontDisableSmall", L.OPTIONS_RANK_RIGHT_TIP)
+  rankTip:SetPoint("TOPLEFT", panel.RankRight, "BOTTOMLEFT", 26, -2)
+  rankTip:SetPoint("RIGHT", -12, 0)
   local tip = W.Text(panel, "GameFontDisableSmall", L.OPTIONS_COLUMNS_TIP)
-  tip:SetPoint("TOPLEFT", noNoteTip, "BOTTOMLEFT", -26, -14)
+  tip:SetPoint("TOPLEFT", rankTip, "BOTTOMLEFT", -26, -14)
   tip:SetPoint("RIGHT", -12, 0)
   tip:SetJustifyH("LEFT")
 
   function panel:Refresh()
     self.Twinks:SetChecked(ns.Settings().memberTwinks ~= false)
     self.NoNoteMark:SetChecked(ns.Settings().memberNoNote ~= false)
+    self.RankRight:SetChecked(ns.Settings().rankMarkRight ~= false)
   end
 end
 
@@ -567,7 +580,7 @@ local function BuildMembers(panel)
   local columns = ns.CreateFrame("Frame", nil, panel)
   columns:SetPoint("TOPLEFT", 0, 0)
   columns:SetPoint("RIGHT", 0, 0)
-  columns:SetHeight(140)
+  columns:SetHeight(196)
   BuildColumns(columns)
   local head = W.Text(panel, "GameFontNormal", L.OPTIONS_STYLE_HEAD)
   head:SetPoint("TOPLEFT", columns, "BOTTOMLEFT", 4, -4)
@@ -584,6 +597,7 @@ local function BuildMembers(panel)
   panel.Cards = style.Cards
   panel.Twinks = columns.Twinks
   panel.NoNoteMark = columns.NoNoteMark
+  panel.RankRight = columns.RankRight
   panel.Players = players
 
   function panel:Refresh()
