@@ -217,7 +217,7 @@ local function Place(key, id)
     local places = {}
     for i, row in ipairs(list) do
       places[row.key] = i
-      for key in pairs(row.keys or {}) do places[key] = i end -- a twink has its player's place
+      for twin in pairs(row.keys or {}) do places[twin] = i end -- a twink has its player's place
     end
     ranking = { list = list, places = places }
     d.rankings[id] = ranking

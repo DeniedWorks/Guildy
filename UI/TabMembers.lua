@@ -987,8 +987,8 @@ local function Build(panel)
     -- online, its row says on which twink (Ran Fred stayed under Offline while on Forever Andy, 2026-12-14)
     local onlineVia = {}
     for _, m in ipairs(members) do
-      local main = m.online and m.mainKey and m.mainKey ~= m.key and byKey[m.mainKey]
-      if main and not main.online and not onlineVia[main.key] then onlineVia[main.key] = m end
+      local mainOf = m.online and m.mainKey and m.mainKey ~= m.key and byKey[m.mainKey]
+      if mainOf and not mainOf.online and not onlineVia[mainOf.key] then onlineVia[mainOf.key] = m end
     end
     local filter = { onlineVia = onlineVia }
     for k, v in pairs(self.filter) do filter[k] = v end
