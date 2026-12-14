@@ -93,7 +93,7 @@ function GameActivity.OwnDays()
 end
 
 -- { players, byKey (Activity.Players), summary (Activity.Summary), change = pulse against last month's
--- or nil, month (Activity.Month) }
+-- or nil, month (Activity.Month), mains (Family.Mains) }
 -- Kept until the statistics, the member list, a family, the seen days or the day change (or the guild,
 -- or names made up for pictures); the character page, the members tab and the overview share it
 function GameActivity.Get()
@@ -117,11 +117,19 @@ function GameActivity.Get()
     if not ns.Anon.on and not ns.Stress.on then A.StorePulse(guild, month, summary.pulse) end
     change = A.PulseChange(guild, summary.pulse, ns.Stats.PreviousMonth(month))
   end
-  cache = { players = players, byKey = byKey, summary = summary, change = change,
+  cache = { players = players, byKey = byKey, summary = summary, change = change, mains = mains,
     month = A.Month(ns.GameStats.Entries(), players, RecordOf, now, Date, since),
     stats = ns.GameStats.version, roster = ns.Roster.version, seen = seenVersion, families = familyVersion, day = day,
     guild = guild, anon = ns.Anon.on }
   return cache
+end
+
+-- The main of member key (Family.Mains), nil without family or for a main itself; from the cache above, so
+-- a list redrawn at every roster event (the chat tab's online list) does not work out the guild's families
+function GameActivity.MainOf(key)
+  local main = GameActivity.Get().mains[key]
+  if main == key then return nil end
+  return main
 end
 
 -- Score and parts of the player a member belongs to (nil without a score)

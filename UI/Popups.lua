@@ -801,6 +801,13 @@ function UI.MemberTooltip(owner, m, hint)
     status = Hex(MUTED) .. L.LAST_ONLINE .. "|r  " .. ns.Roster.LastOnlineText(m)
   end
   card:Line(card:Text(status), nil, { gap = 4 })
+  -- a twink names its main (Family.Mains, kept with the activity scores: no family work per hover)
+  local mainKey = m.key and ns.GameActivity.MainOf(m.key)
+  local main = mainKey and ns.Roster.Find(mainKey)
+  if main then
+    card:Line(card:Text("|cff8f8268" .. L.TWINK_OF:format(W.ClassName(main.name, main.classFile) .. "|cff8f8268")
+      .. "|r"), nil, { gap = 2 })
+  end
 
   -- the facts, each only with a value
   local facts = {}

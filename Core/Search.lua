@@ -67,14 +67,16 @@ function Search.GroupRecipes(results)
 end
 
 -- members: Roster.Members() entries. filter = {classFile, rankIndex, bracket, skillLine, onlineOnly, hideOffline,
--- activeDays, notRank = {[rankIndex] = true}, notClass = {[classFile] = true}}; profsOf(member) -> set or nil
+-- activeDays, notRank = {[rankIndex] = true}, notClass = {[classFile] = true}, onlineVia = {[key] = twink}: an
+-- offline main counted as online because one of its twinks is}; profsOf(member) -> set or nil
 function Search.Members(members, filter, query, profsOf)
   filter = filter or {}
   local q = Search.Normalize(query)
   local out = {}
   for _, m in ipairs(members) do
     local keep = true
-    if (filter.onlineOnly or filter.hideOffline) and not m.online then keep = false end
+    local online = m.online or (filter.onlineVia and filter.onlineVia[m.key] ~= nil)
+    if (filter.onlineOnly or filter.hideOffline) and not online then keep = false end
     if keep and filter.classFile and m.classFile ~= filter.classFile then keep = false end
     if keep and filter.rankIndex and m.rankIndex ~= filter.rankIndex then keep = false end
     -- hidden ranks and classes (right-click in the members tab's menus): everyone else stays

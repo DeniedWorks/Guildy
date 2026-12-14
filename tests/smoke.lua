@@ -2242,11 +2242,79 @@ T.describe("Hall of Fame", function()
       check:SetChecked(on)
       check:GetScript("OnClick")(check)
     end
+    -- a twink standing on its own is still marked as one, and its tooltip names the main (an online alt
+    -- whose main is offline read like anyone else, CurseForge 2026-12-14)
+    local twink, main
+    for _, m in ipairs(ns.Roster.Members()) do
+      if m.online and not twink then twink = m elseif not m.online and not main then main = m end
+    end
+    T.truthy(twink and main, "an online and an offline member")
+    local keptMains = ns.DB().myMains
+    ns.DB().myMains = { [twink.key] = main.key }
+    ns.Fire("FAMILY")
     Toggle(lists.Twinks, false)
     T.eq(ns.Settings().memberTwinks, false)
+    local marked, plain
     for _, row in ipairs(members.List.rows) do
-      if row:IsShown() and row.member then T.eq(row.Cells.name:GetText():find("^      ") == nil, true) end
+      if row:IsShown() and row.member then
+        local text = row.Cells.name:GetText()
+        T.eq(text:find("^      ") == nil, true)
+        if row.member.key == twink.key then
+          marked = text:find(ns.L.TWINK, 1, true) ~= nil
+          world.calls.texts = {}
+          row:GetScript("OnEnter")(row)
+          T.truthy(table.concat(world.calls.texts, "\n"):find(ns.L.TWINK_OF:format(""):gsub("%s+$", ""), 1, true),
+            "the tooltip names the main")
+          env.GameTooltip:Hide()
+          world.calls.texts = nil
+        elseif row.member.key == main.key then
+          -- the main is offline but its twink is not: the player counts as online
+          plain = text:find(ns.L.TWINK, 1, true) == nil
+            and row.Cells.lastOnline:GetText() == ns.L.ONLINE_ON_ALT
+        end
+      end
     end
+    T.eq({ marked, plain }, { true, true })
+    Toggle(lists.Twinks, true)
+    -- in sections, the main stands under Online with the online twink right under it; the header
+    -- still counts characters online
+    local section, under, onlineHeader, onlineCount = nil, nil, nil, 0
+    for _, row in ipairs(members.List.rows) do
+      if row:IsShown() and row.Section:IsShown() then
+        local header = row.Section:GetText()
+        section = header:find(ns.L.SECTION_ONLINE:match("^(.-)%%d"), 1, true) == 1
+        if section then onlineHeader = header end
+      elseif row:IsShown() and row.member then
+        if section and row.member.online then onlineCount = onlineCount + 1 end
+        if row.member.key == main.key then T.eq(section, true) end
+        if row.member.key == twink.key then under = row.Cells.name:GetText():find("^      ") ~= nil end
+      end
+    end
+    T.eq(under, true)
+    T.eq(onlineHeader, ns.L.SECTION_ONLINE:format(onlineCount))
+    -- online only keeps the main for its twink
+    members:SetFilterValue("onlineOnly", true)
+    local kept
+    for _, row in ipairs(members.List.rows) do
+      if row:IsShown() and row.member and row.member.key == main.key then kept = true end
+    end
+    T.eq(kept, true)
+    members:SetFilterValue("onlineOnly", nil)
+    -- the chat tab's online list names the main after the alt, and only there
+    ns.UI.SelectTab("chat")
+    local chat, behind = ns.UI.TabView("chat"), nil
+    local suffix = ns.L.SEP .. ns.DisplayName(main.name)
+    for _, row in ipairs(chat.List.rows) do
+      if row:IsShown() and row.member then
+        local text = row.Name:GetText() or ""
+        if row.member.key == twink.key then behind = text:find(suffix, 1, true) ~= nil end
+      end
+    end
+    T.eq(behind, true)
+    ns.UI.SelectTab("members")
+    Toggle(lists.Twinks, false)
+    ns.DB().myMains = keptMains
+    ns.Fire("FAMILY")
     Toggle(lists.Twinks, true)
     T.eq(ns.Settings().memberTwinks, nil)
     -- members: an empty note shows "no note", or nothing once that is switched off

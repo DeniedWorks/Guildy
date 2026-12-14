@@ -311,7 +311,13 @@ local function Build(panel)
   end, function(row, m)
     row.member = m
     row.Level:SetText(m.level)
-    row.Name:SetText(UI.RankMark(m.rankIndex) .. W.ClassName(m.name, m.classFile))
+    -- an alt shows its main dimmed after its name ("Forever Andy · Ran Fred"): who is behind the twink
+    -- (CurseForge, 2026-12-14); cut off at the end when the row is short, the alt's name stays whole
+    local name = UI.RankMark(m.rankIndex) .. W.ClassName(m.name, m.classFile)
+    local mainKey = ns.GameActivity.MainOf(m.key)
+    local main = mainKey and ns.Roster.Find(mainKey)
+    if main then name = name .. "|cff8f8268" .. L.SEP .. (ns.DisplayName(main.name) or main.name) .. "|r" end
+    row.Name:SetText(name)
     row.Zone:SetText(m.zone or "")
     -- the two primary professions as icons, when switched on (settings.chatProfs, the options; off by
     -- default); without them the name takes their room

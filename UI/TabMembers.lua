@@ -683,10 +683,17 @@ local function Build(panel)
     local dim = not m.online
     row.Pick:SetChecked(view.picked[m.key] == true)
     c.level:SetText(view.managing and "" or m.level)
-    -- twinks under their main are indented; a folded main shows how many hang on it
-    local name, nameAlpha = UI.MemberNameText(m.name, m.classFile, m.online, view.style)
+    -- twinks under their main are indented; a twink standing alone (its main offline, filtered out or
+    -- the list flat) is marked all the same, so an online alt reads as one (CurseForge, 2026-12-14);
+    -- a folded main shows how many hang on it. A main online on a twink (item.via) has its name lit; the
+    -- rest of its row stays grey, it is the main's own (offline) data.
+    local name, nameAlpha = UI.MemberNameText(m.name, m.classFile, m.online or item.via ~= nil, view.style)
     name = UI.RankMark(m.rankIndex) .. name
-    if item.child then name = "      " .. name .. "  |cff8f8268" .. L.TWINK .. "|r" end
+    if item.child then
+      name = "      " .. name .. "  |cff8f8268" .. L.TWINK .. "|r"
+    elseif m.mainKey and m.mainKey ~= m.key then
+      name = name .. "  |cff8f8268" .. L.TWINK .. "|r"
+    end
     if item.more then name = name .. "  |cff8f8268+" .. item.more .. "|r" end
     c.name:SetText(name)
     c.zone:SetText(m.zone or "")
@@ -714,7 +721,12 @@ local function Build(panel)
     for _, cell in ipairs({ c.note, c.officerNote, c.myNote }) do
       if dim then cell:SetTextColor(0.6, 0.6, 0.6) else cell:SetTextColor(1, 1, 1) end
     end
-    if m.online then c.lastOnline:SetTextColor(unpack(ONLINE_COLOR)) end
+    if item.via then
+      c.lastOnline:SetText(L.ONLINE_ON_ALT)
+      c.lastOnline:SetTextColor(unpack(ONLINE_COLOR))
+    elseif m.online then
+      c.lastOnline:SetTextColor(unpack(ONLINE_COLOR))
+    end
     c.name:SetAlpha(nameAlpha)
   end)
   view.listTop = -28
@@ -935,8 +947,9 @@ local function Build(panel)
     local members = ns.Roster.Members()
     local guild, db = ns.GuildData(), ns.DB()
     local mains = ns.Family.Mains(members, guild and guild.families, db and db.ownChars, ns.Family.Manual(db))
-    local rankNames, noNote, noOfficerNote = {}, 0, 0
+    local rankNames, noNote, noOfficerNote, byKey = {}, 0, 0, {}
     for _, m in ipairs(members) do
+      byKey[m.key] = m
       m.guildy = m.online and ns.Sync.UserVersion(m.name) or nil
       m.ilvl = ItemLevel(guild, m)
       m.mainKey = mains[m.key]
@@ -960,7 +973,16 @@ local function Build(panel)
       if not next(self.filter.notRank) then self.filter.notRank = nil end
     end
 
-    local list = ns.Search.Members(members, self.filter, self.query, ns.TradeSkill.ProfsOf)
+    -- the player is online even when only a twink is: an offline main with an online twink counts as
+    -- online, its row says on which twink (Ran Fred stayed under Offline while on Forever Andy, 2026-12-14)
+    local onlineVia = {}
+    for _, m in ipairs(members) do
+      local main = m.online and m.mainKey and m.mainKey ~= m.key and byKey[m.mainKey]
+      if main and not main.online and not onlineVia[main.key] then onlineVia[main.key] = m end
+    end
+    local filter = { onlineVia = onlineVia }
+    for k, v in pairs(self.filter) do filter[k] = v end
+    local list = ns.Search.Members(members, filter, self.query, ns.TradeSkill.ProfsOf)
     local kept = {}
     for _, m in ipairs(list) do
       if (not self.noNote or not m.note or m.note == "")
@@ -975,11 +997,19 @@ local function Build(panel)
     -- Two sections, online above offline, each under its own header and sorted on its own. A twink
     -- only hangs under its main while both are in the same section; otherwise it stands alone.
     local items = {}
-    local function Section(part, label)
+    local function Section(part, label, online)
       if #part == 0 then return end
-      if label then items[#items + 1] = { header = label:format(#part), online = part[1].online } end
+      if label then
+        -- the online header counts characters online, not the mains that stand there for a twink
+        local count = #part
+        if online then
+          count = 0
+          for _, m in ipairs(part) do if m.online then count = count + 1 end end
+        end
+        items[#items + 1] = { header = label:format(count), online = online }
+      end
       if self.noNote or self.noOfficerNote or self.flat then
-        for _, m in ipairs(part) do items[#items + 1] = { m = m } end
+        for _, m in ipairs(part) do items[#items + 1] = { m = m, via = onlineVia[m.key] } end
         return
       end
       local shown, twinksOf = {}, {}
@@ -994,7 +1024,7 @@ local function Build(panel)
         local isTwinkUnderMain = m.mainKey and m.mainKey ~= m.key and shown[m.mainKey]
         if not isTwinkUnderMain then
           local twinks = twinksOf[m.key]
-          items[#items + 1] = { m = m, more = self.fold and twinks and #twinks or nil }
+          items[#items + 1] = { m = m, more = self.fold and twinks and #twinks or nil, via = onlineVia[m.key] }
           if twinks and not self.fold then
             for _, twink in ipairs(twinks) do items[#items + 1] = { m = twink, child = true } end
           end
@@ -1003,12 +1033,12 @@ local function Build(panel)
     end
     local online, offline = {}, {}
     for _, m in ipairs(kept) do
-      if m.online then online[#online + 1] = m else offline[#offline + 1] = m end
+      if m.online or onlineVia[m.key] then online[#online + 1] = m else offline[#offline + 1] = m end
     end
     self.style = UI.MemberStyle()
     if self.style == "sections" then
-      Section(online, L.SECTION_ONLINE)
-      Section(offline, L.OFFLINE_N)
+      Section(online, L.SECTION_ONLINE, true)
+      Section(offline, L.OFFLINE_N, false)
     else
       Section(kept) -- one list in the chosen sort order
     end
