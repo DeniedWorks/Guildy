@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.33.0
+
+- New: officers can change the sign-up line at the end of Guildy's event posts in guild chat, for
+  everyone in the guild who uses Guildy. Events tab, "Sign-up hint...": write your own (such as "Sign up in
+  Discord."), leave it empty for none, or go back to Guildy's "Sign up in the calendar.". The event's
+  title, date and time stay as they are. Thanks for the idea!
+- New: an alt that is online is marked as one, with "Alt" after its name, and its tooltip names the main.
+  A main whose alt is online counts as online: it stands under Online, "Online only" keeps it, and its
+  last-online column says "on alt". The chat tab's online list names the main after the alt. Thanks for
+  the idea!
+- Changed: the guild master's crown and the officer mark stand after the name, as in Blizzard's guild
+  list, so the names line up. Options, Members, "Rank mark after the name" puts them back in front.
+  Thanks to theAnton81 for the idea!
+- Fixed: the Hall of Fame counts mounts once per player. The game counts them for the whole account, so
+  every alt added the same mounts again to the guild total, and an alt could hold the Mounts title. Now a
+  player's characters count as one, shown as the main. Guildy knows a player's alts from other Guildy users,
+  from notes such as "Alt of ..." and from what you set yourself. Thanks to theAnton81 for the report!
+
 ## 1.32.0
 
 - New: the Hall of Fame has a Fun page with six silly titles: Extra crispy (deaths by fire and lava),
