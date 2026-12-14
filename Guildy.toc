@@ -64,6 +64,7 @@ Core\GuildLog.lua
 Core\News.lua
 Core\Away.lua
 Core\FameStandard.lua
+Core\EventHint.lua
 Core\Asks.lua
 Core\Anon.lua
 Core\Stress.lua

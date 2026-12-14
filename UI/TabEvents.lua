@@ -727,6 +727,55 @@ end
 
 local ERRORS
 
+-- The guild's sign-up hint (Core/EventHint.lua): a small box for officers. Enter saves what is typed (empty:
+-- no hint), "Guildy's own" brings "Sign up in the calendar." back; either goes out to the guild.
+local hintBox
+local function SaveHint(text)
+  if not ns.Roster.IsOfficer(ns.PlayerName()) then return end
+  ns.Sync.PublishEventHint(ns.EventHint.Build(ns.PlayerName(), ns.Now(), text))
+  hintBox:Hide()
+end
+
+function UI.EditEventHint()
+  local L = ns.L
+  if not ns.Roster.IsOfficer(ns.PlayerName()) then return end
+  if not hintBox then
+    hintBox = ns.Pad.Popup(W.Box(UIParent, 0.06, 0.95))
+    hintBox:SetFrameStrata("DIALOG")
+    hintBox:SetSize(420, 150)
+    hintBox:EnableMouse(true)
+    hintBox.Title = W.Text(hintBox, "GameFontNormalSmall", L.EV_HINT_TITLE)
+    hintBox.Title:SetPoint("TOPLEFT", 14, -12)
+    hintBox.Title:SetPoint("RIGHT", -14, 0)
+    hintBox.Title:SetJustifyH("LEFT")
+    hintBox.Edit = W.EditBox(hintBox, 386)
+    hintBox.Edit:SetPoint("TOPLEFT", hintBox.Title, "BOTTOMLEFT", 4, -8)
+    hintBox.Edit:SetMaxLetters(ns.EventHint.MAX)
+    hintBox.Edit:SetScript("OnEscapePressed", function() hintBox:Hide() end)
+    hintBox.Edit:SetScript("OnEnterPressed", function(self) SaveHint(self:GetText() or "") end)
+    hintBox.Hint = W.Text(hintBox, "GameFontDisableSmall", L.EV_HINT_HELP)
+    hintBox.Hint:SetPoint("TOPLEFT", hintBox.Edit, "BOTTOMLEFT", -4, -6)
+    hintBox.Hint:SetPoint("RIGHT", -14, 0)
+    hintBox.Hint:SetJustifyH("LEFT")
+    hintBox.Save = W.Button(hintBox, L.EV_HINT_SAVE, function() SaveHint(hintBox.Edit:GetText() or "") end, 110,
+      { small = true })
+    hintBox.Save:SetPoint("BOTTOMRIGHT", -12, 10)
+    hintBox.Own = W.Button(hintBox, L.EV_HINT_OWN, function() SaveHint(nil) end, 150, { small = true })
+    hintBox.Own:SetPoint("RIGHT", hintBox.Save, "LEFT", -6, 0)
+    hintBox:HookScript("OnHide", function() hintBox.Edit:ClearFocus() end)
+    tinsert(UISpecialFrames, "GuildyEventHintBox")
+    _G.GuildyEventHintBox = hintBox
+  end
+  hintBox:ClearAllPoints()
+  hintBox:SetPoint("TOPLEFT", UI.CursorAnchor(), "TOPLEFT", -20, 20)
+  hintBox:SetClampedToScreen(true)
+  hintBox:Show()
+  local own = ns.EventHint.Text(ns.GuildData())
+  hintBox.Edit:SetText(own == nil and L.EV_SIGNUP or own)
+  hintBox.Edit:SetFocus()
+  hintBox.Edit:HighlightText()
+end
+
 local function Build(panel)
   local L = ns.L
   GE = ns.GameEvents
@@ -744,6 +793,10 @@ local function Build(panel)
     view:Refresh()
   end)
   view.New = page:Right(W.Button(bar, L.EV_NEW, function() view:OpenForm() end, 130, { small = true }))
+  -- officers only: the sign-up hint after Guildy's event lines in guild chat, for the whole guild
+  view.HintButton = page:Right(W.Button(bar, L.EV_HINT_BUTTON, function() UI.EditEventHint() end, 150,
+    { small = true }))
+  W.Tooltip(view.HintButton, L.EV_HINT_TITLE, L.EV_HINT_HELP)
 
   local left = W.Box(body)
   left:SetPoint("TOPLEFT", 0, 0)
@@ -1038,6 +1091,7 @@ local function Build(panel)
   end
 
   function view:Refresh(_, kind, key)
+    self.HintButton:SetShown(ns.Roster.IsOfficer(ns.PlayerName()))
     if (kind == "created" or kind == "saved") and key then
       self.Form:Hide()
       self.picked = key

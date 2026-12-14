@@ -507,6 +507,17 @@ T.describe("Guild events", function()
     T.eq(GE.Announce(item), false, "not again within 5 minutes")
     T.eq(chat[1].text, "[Guildy] Neues Ereignis: Schlachtzug: Geschmolzener Kern – Fr 11.12., 20:00. Anmelden im Kalender.")
     T.eq(#chat, 1)
+    -- the guild's sign-up hint takes the place of Guildy's sentence, or leaves it out (Core/EventHint.lua)
+    local guild = ns.GuildData()
+    guild.eventHint = ns.EventHint.Build("Ran Fred", ns.Now(), "Anmelden im Discord.")
+    clock = clock + 301
+    T.eq(GE.Announce(item), true)
+    T.eq(chat[2].text, "[Guildy] Erinnerung: Schlachtzug: Geschmolzener Kern – Fr 11.12., 20:00. Anmelden im Discord.")
+    guild.eventHint = ns.EventHint.Build("Ran Fred", ns.Now(), "")
+    clock = clock + 301
+    T.eq(GE.Announce(item), true)
+    T.eq(chat[3].text, "[Guildy] Erinnerung: Schlachtzug: Geschmolzener Kern – Fr 11.12., 20:00.")
+    guild.eventHint = nil
     -- the box in the form: queued once the server lists it, out on the next key press
     chat = {}
     GE.Create({ title = "Mit Ansage", kind = "meeting", stamp = stamp + 120, announce = true })

@@ -73,7 +73,7 @@ end
 lib.PURE = {
   "Libs/LibDeflate/LibDeflate.lua", "Libs/json/json.lua",
   "Core/Names.lua", "Core/Store.lua", "Core/Census.lua", "Core/Professions.lua", "Core/Specs.lua", "Core/Cooldowns.lua", "Core/Search.lua", "Core/Protocol.lua",
-  "Core/Manage.lua", "Core/Bank.lua", "Core/Grid.lua", "Core/Columns.lua", "Core/Stats.lua", "Core/Gear.lua", "Core/Upgrades.lua", "Core/StatWeights.lua", "Core/Talents.lua", "Core/TalentTreeNames.lua", "Core/Family.lua", "Core/Activity.lua", "Core/Ding.lua", "Core/Tenure.lua", "Core/Blacklist.lua", "Core/Events.lua", "Core/GuildLog.lua", "Core/News.lua", "Core/FameStandard.lua", "Core/EventRoles.lua", "Core/Asks.lua", "Core/ShotRun.lua", "Core/MyNotes.lua", "Core/Away.lua",
+  "Core/Manage.lua", "Core/Bank.lua", "Core/Grid.lua", "Core/Columns.lua", "Core/Stats.lua", "Core/Gear.lua", "Core/Upgrades.lua", "Core/StatWeights.lua", "Core/Talents.lua", "Core/TalentTreeNames.lua", "Core/Family.lua", "Core/Activity.lua", "Core/Ding.lua", "Core/Tenure.lua", "Core/Blacklist.lua", "Core/Events.lua", "Core/GuildLog.lua", "Core/News.lua", "Core/FameStandard.lua", "Core/EventHint.lua", "Core/EventRoles.lua", "Core/Asks.lua", "Core/ShotRun.lua", "Core/MyNotes.lua", "Core/Away.lua",
 }
 
 function lib.pureNs()

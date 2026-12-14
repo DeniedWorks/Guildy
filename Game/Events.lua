@@ -553,10 +553,16 @@ local function Fail(text)
   ns.Fire("EVENTS", "error", text)
 end
 
+-- The guild's sign-up hint after a line for guild chat (Core/EventHint.lua): what an officer set for the
+-- whole guild, else Guildy's own "Sign up in the calendar."
+local function WithHint(line)
+  return ns.EventHint.Line(line, ns.GuildData(), ns.L.EV_SIGNUP)
+end
+
 -- the line for an event in guild chat: text is L.EV_ANNOUNCE (a new event) or L.EV_REPOST (once more)
 local function EventLine(text, title, stamp)
   local _, _, _, h, mi = E.Civil(stamp)
-  return text:format(title, E.ShortDate(stamp, GE.DayNames(), ns.DateStyle()), E.Clock(h, mi))
+  return WithHint(text:format(title, E.ShortDate(stamp, GE.DayNames(), ns.DateStyle()), E.Clock(h, mi)))
 end
 
 local function CreatedLine(title, stamp) return EventLine(ns.L.EV_ANNOUNCE, title, stamp) end
@@ -864,7 +870,7 @@ end
 local function GuildReminder(item)
   local left = E.Due(item.stamp, GE.Now()) or E.LEAD
   local _, _, _, h, mi = E.Civil(item.stamp)
-  return ns.L.EV_REMIND_GUILD:format(item.title, left, E.Clock(h, mi))
+  return WithHint(ns.L.EV_REMIND_GUILD:format(item.title, left, E.Clock(h, mi)))
 end
 
 local function Remind(item, left)

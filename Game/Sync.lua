@@ -41,6 +41,9 @@
 --   SUM also carries h = ts (Core/FameStandard.lua: when the guild standard of the Hall of Fame was published,
 --   0 for none), with the first slice only; FAME {h = record}: the whole standard, sent when an officer publishes
 --   or removes it and offered to a summary with an older h. Taken from an officer of the receiver's roster only.
+--   SUM also carries a = ts (Core/EventHint.lua: when an officer set the guild's sign-up hint for event lines,
+--   0 for none), with the first slice only; EVH {a = record}: the hint, sent when an officer sets it and
+--   offered to a summary with an older a, the Hall of Fame standard's way. Taken from an officer only.
 --   EVR  {k = key}: "I post the guild chat reminder of this event" (Game/Events.lua, Core/Events.lua: title@start);
 --   goes first in line, older Guildy versions have no handler and drop it.
 --   HI   {q = true}                         "I use Guildy" (q: please answer); every envelope since 0.3
@@ -110,6 +113,8 @@ local fameMessages = 0      -- FAME messages seen on the channel
 local rolesMessages = 0     -- EROL messages seen on the channel
 local rolesOffered = {}     -- nameKey of a member -> the pair of digests I offered the event roles on
 local fameOffered = {}      -- nameKey of a member -> "mine|theirs" times I offered the Hall of Fame standard on
+local hintMessages = 0      -- EVH messages seen on the channel
+local hintOffered = {}      -- nameKey of a member -> "mine|theirs" times I offered the sign-up hint on
 local MAX_BYTES = 14000  -- a message of more parts than Protocol.MAX_PARTS is dropped by its receivers
 local warnedNewer = false
 local ownTimer
@@ -339,7 +344,8 @@ local function SendSummarySlice(full, i, n)
   if not IsInGuild() then return end
   local slice = n > 1 and { i, n } or nil
   local data = { b = full.b, j = full.j, x = (not slice or i == 0) and full.x or nil,
-    n = (not slice or i == 0) and full.n or nil, h = (not slice or i == 0) and full.h or nil, r = slice }
+    n = (not slice or i == 0) and full.n or nil, h = (not slice or i == 0) and full.h or nil,
+    a = (not slice or i == 0) and full.a or nil, r = slice }
   for _, field in ipairs(SUMMARY_MAPS) do data[field] = Proto.SliceMap(full[field], slice) end
   local payload = Proto.Encode("SUM", data, ns.Version())
   if Proto.PartCount(payload) > SUMMARY_PARTS and n < Proto.MAX_SLICES then
@@ -359,7 +365,8 @@ function Sync.SendSummary()
     b = ns.Bank.Digest(guild.bank) or { at = 0, ts = 0, n = 0 }, j = ns.Tenure.Digest(guild.joined),
     c = ns.Cooldowns.Digest(guild.cooldowns, ns.Now()), g = ns.Gear.Digest(guild.gear, ns.Now()),
     k = ns.Talents.Digest(guild.talents, ns.Now()), x = ns.Blacklist.Digest(guild.blacklist),
-    n = ns.News.Digest(ns.GameNews.Fresh()), h = ns.FameStandard.Digest(guild), e = ns.EventRoles.Digest(guild) }
+    n = ns.News.Digest(ns.GameNews.Fresh()), h = ns.FameStandard.Digest(guild), e = ns.EventRoles.Digest(guild),
+    a = ns.EventHint.Digest(guild) }
   local entries = 0
   for _, field in ipairs(SUMMARY_MAPS) do
     for _ in pairs(type(full[field]) == "table" and full[field] or {}) do entries = entries + 1 end
@@ -472,6 +479,51 @@ ns.On("ROSTER", function()
   local waiting = fameWaiting
   fameWaiting = {}
   for _, rec in ipairs(waiting) do ns.SafeCall(ApplyFame, rec) end
+end)
+
+-- The guild's sign-up hint for event lines in guild chat (Core/EventHint.lua; one message, it is small)
+function Sync.ShareEventHint()
+  local guild = ns.GuildData()
+  if not guild or type(guild.eventHint) ~= "table" then return end
+  Send("EVH", { a = guild.eventHint })
+end
+
+-- An officer set the hint (or brought Guildy's own back: a record without t): it counts here at once and goes
+-- out to the guild
+function Sync.PublishEventHint(rec)
+  local guild = ns.GuildData()
+  if not guild or type(rec) ~= "table" then return false end
+  guild.eventHint = rec
+  ns.Fire("EVENTS", "hint")
+  Sync.ShareEventHint()
+  return true
+end
+
+-- Before the roster is there nobody counts as officer: hints wait for it (at most 10)
+local hintWaiting = {}
+
+local function ApplyEventHint(rec)
+  local guild = ns.GuildData()
+  if not guild then return end
+  if ns.EventHint.Apply(guild, rec, ns.Now(), ns.Roster.IsOfficer) then ns.Fire("EVENTS", "hint") end
+end
+
+local function OnEventHint(data)
+  local guild = ns.GuildData()
+  if not guild or (ns.Anon and ns.Anon.on) or type(data) ~= "table" then return end
+  hintMessages = hintMessages + 1
+  if #ns.Roster.Members() == 0 then
+    if #hintWaiting < 10 then hintWaiting[#hintWaiting + 1] = data.a end
+    return
+  end
+  ApplyEventHint(data.a)
+end
+
+ns.On("ROSTER", function()
+  if #hintWaiting == 0 or #ns.Roster.Members() == 0 then return end
+  local waiting = hintWaiting
+  hintWaiting = {}
+  for _, rec in ipairs(waiting) do ns.SafeCall(ApplyEventHint, rec) end
 end)
 
 -- The roles members chose for guild events (Core/EventRoles.lua): the given choices, or all known ones
@@ -813,6 +865,19 @@ local function OnSummary(data, sender)
       end)
     end
   end
+  -- the guild's sign-up hint the same way (a Guildy before it sends no a and could not use it)
+  if whole and type(data.a) == "number" then
+    local myHint = ns.EventHint.Digest(guild)
+    local pair = myHint .. "|" .. data.a
+    if myHint > data.a and hintOffered[senderKey] ~= pair then
+      hintOffered[senderKey] = pair
+      local before = hintMessages
+      C_Timer.After(10 + math.random() * 8, function()
+        if hintMessages > before then return end -- someone else sent theirs meanwhile
+        Sync.ShareEventHint()
+      end)
+    end
+  end
   -- the event roles the same way (a Guildy before them sends no e and could not use them)
   if whole and type(data.e) == "table" then
     ns.EventRoles.Prune(guild, ns.GameEvents.Now()) -- (counted as the sender counts them: without events long over)
@@ -1134,7 +1199,7 @@ end
 
 local HANDLERS = { SUM = OnSummary, PROF = OnProfessions, STAT = OnStats, FAM = OnFamily, BANK = OnBank, JOIN = OnJoined, CD = OnCooldowns,
   GEAR = OnGear, HI = OnHello, BL = OnBlacklist, EVR = OnClaim, NEWS = OnNews,
-  FAME = OnFame, EROL = OnEventRoles }
+  FAME = OnFame, EROL = OnEventRoles, EVH = OnEventHint }
 
 -- CHAT_MSG_ADDON: prefix, text, channel, sender
 function Sync.OnAddonMessage(prefix, text, channel, sender)
