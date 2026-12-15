@@ -280,8 +280,25 @@ function UI.SetMyMain(m, mainKey)
   return true
 end
 
--- A small box at the mouse: the name of the member's main. Enter keeps it when a member of that name is in
--- the guild, an empty name makes it automatic again, Escape leaves it as it was.
+-- Completes a member's name at each letter typed at the end of the box, as Blizzard's own name boxes do:
+-- the added part is marked, so the next letter replaces it. (OnChar does not come for deleting, so a
+-- deleted part stays gone.) except: the member left out.
+local function CompleteMember(edit, except)
+  local text = edit:GetText() or ""
+  if edit:GetCursorPosition() ~= #text then return end
+  local names = {}
+  for _, member in ipairs(ns.Roster.Members()) do
+    if member.key ~= except then names[#names + 1] = member.name end
+  end
+  local full = ns.Names.Complete(text, names)
+  if not full then return end
+  edit:SetText(full)
+  edit:HighlightText(#text, #full)
+  edit:SetCursorPosition(#text)
+end
+
+-- A small box at the mouse: the name of the member's main, completed while typing. Enter keeps it when a
+-- member of that name is in the guild, an empty name makes it automatic again, Escape leaves it as it was.
 local mainBox
 function UI.EditMyMain(m)
   local L = ns.L
@@ -299,6 +316,7 @@ function UI.EditMyMain(m)
     mainBox.Edit = W.EditBox(mainBox, 326)
     mainBox.Edit:SetPoint("TOPLEFT", mainBox.Title, "BOTTOMLEFT", 4, -8)
     mainBox.Edit:SetMaxLetters(64)
+    mainBox.Edit:SetScript("OnChar", function(self) CompleteMember(self, mainBox.member.key) end)
     mainBox.Edit:SetScript("OnEscapePressed", function() mainBox:Hide() end)
     mainBox.Edit:SetScript("OnEnterPressed", function(self)
       local member = mainBox.member

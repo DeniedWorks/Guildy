@@ -169,6 +169,20 @@ end
 
 function Names.KeyMemorySize() return keyCount end
 
+-- A typed beginning completed to the first of names (an array) that starts with it, in the order of the
+-- alphabet: what was typed stays as it is, the rest is added. nil when none does or text is a whole name.
+function Names.Complete(text, names)
+  if type(text) ~= "string" or Trim(text) == "" then return nil end
+  local typed = Names.Lower(text)
+  local best, bestLow
+  for _, name in ipairs(names) do
+    local low = Names.Lower(name)
+    if low == typed then return nil end
+    if low:sub(1, #typed) == typed and (not best or low < bestLow) then best, bestLow = name, low end
+  end
+  return best and text .. best:sub(#text + 1) or nil
+end
+
 function Names.Same(a, b)
   return Names.Key(a) == Names.Key(b)
 end

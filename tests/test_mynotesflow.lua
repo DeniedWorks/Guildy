@@ -115,4 +115,37 @@ T.describe("Own notes on members", function()
     T.eq(ns.UI.MyMainEntries(alt)[2].text, ns.L.MY_MAIN_NONE)
     T.eq(w.errors, {})
   end)
+
+  -- Asked for on CurseForge 2026-12-14 (theAnton81)
+  T.it("complete the main's name while it is typed", function()
+    local w = World()
+    local ns, env = w.ns, w.env
+    local alt = ns.Roster.Find("Makira Farron")
+    ns.UI.EditMyMain(alt)
+    local box = env.GuildyMyMainBox
+    local edit = box.Edit
+    local cursor, from, to
+    edit.GetCursorPosition = function() return cursor end
+    edit.SetCursorPosition = function(_, at) cursor = at end
+    edit.HighlightText = function(_, a, b) from, to = a, b end
+    -- the game has the letter in the box when OnChar comes
+    local function Type(text, at)
+      edit:SetText(text)
+      cursor, from, to = at or #text, nil, nil
+      edit:GetScript("OnChar")(edit, text:sub(-1))
+    end
+    Type("ra")
+    T.eq(edit:GetText(), "ran Fred")
+    T.eq({ from, to, cursor }, { 2, 8, 2 }, "the added part is marked, so the next letter replaces it")
+    Type("ma")
+    T.eq(edit:GetText(), "ma", "never the member itself")
+    Type("ra", 1)
+    T.eq(edit:GetText(), "ra", "not in the middle of the text")
+    Type("ra")
+    edit:GetScript("OnEnterPressed")(edit)
+    w.RunTimers()
+    T.eq(box:IsShown(), false)
+    T.eq(env.GuildyDB.myMains, { [alt.key] = ns.Roster.Find("Ran Fred").key })
+    T.eq(w.errors, {})
+  end)
 end)
