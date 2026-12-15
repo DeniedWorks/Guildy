@@ -290,15 +290,56 @@ T.describe("News feed", function()
     T.eq(Only(other).zi, nil)
   end)
 
-  T.it("starts a new block after two hours", function()
-    local book = {}
-    Raid(book, EVENING, { 4, 4 }, { "Pell Quellgrund" })
-    Raid(book, EVENING + 1200 + 7260, { 4, 4 }, { "Pell Quellgrund" })
-    local blocks = 0
-    for _, row in ipairs(News.Feed(News.Sorted(book), {}, "all", Day)) do
-      if row.row == "block" then blocks = blocks + 1 end
+  T.it("starts a new block after four hours, not before", function()
+    local function Blocks(gap)
+      local book, blocks = {}, 0
+      Raid(book, EVENING, { 4, 4 }, { "Pell Quellgrund" })
+      Raid(book, EVENING + 1200 + gap, { 4, 4 }, { "Pell Quellgrund" })
+      for _, row in ipairs(News.Feed(News.Sorted(book), {}, "all", Day)) do
+        if row.row == "block" then blocks = blocks + 1 end
+      end
+      return blocks
     end
-    T.eq(blocks, 2)
+    T.eq(Blocks(4 * 3600 - 60), 1)
+    T.eq(Blocks(4 * 3600 + 60), 2)
+  end)
+
+  T.it("keeps raids that run at the same time apart, by the people who looted and saw the drops", function()
+    -- two groups in one raid and a third in another, their drops interleaved (seen 2026-12-14)
+    local book = {}
+    local function Drop(i, at, z, zi, p, w)
+      News.Add(book, Loot({ i = i, at = at, z = z, zi = zi, p = p, w = w }), EVENING + 6 * 3600)
+    end
+    local HY, BD = "Hyjalgipfel", "Die Tiefengrabhügel"
+    Drop(1, EVENING, HY, 2100, "Zera Tops", { "Wuzuw Goldencog" })
+    Drop(2, EVENING + 600, BD, 2200, "Fat Toni", { "Ariane Lalatoya" })
+    Drop(3, EVENING + 1200, HY, 2100, "Ran Fred", { "Ran Fred" })
+    Drop(4, EVENING + 1800, HY, 2100, "Eoy Goldcog", { "Wuzuw Goldencog" })
+    Drop(5, EVENING + 2400, BD, 2200, "Ariane Lalatoya", { "Fat Toni" })
+    Drop(6, EVENING + 3000, HY, 2100, "Au Tsch", { "Ran Fred", "Fontgomery Burns" })
+    Drop(7, EVENING + 3600, BD, 2200, "Ivy Poisen", { "Ariane Lalatoya" })
+    Drop(8, EVENING + 4200, HY, 2100, "Ran Fred", { "Fontgomery Burns" })
+    local rows = News.Feed(News.Sorted(book), {}, "all", Day)
+    T.eq(Kinds(rows), { "day", "block", "item", "item", "item", "seen", "block", "item", "item", "item", "seen",
+      "block", "item", "item", "seen" })
+    local items, block = {}, nil
+    for _, row in ipairs(rows) do
+      if row.row == "block" then
+        block = { z = row.z }
+        items[#items + 1] = block
+      elseif row.row == "item" then
+        block[#block + 1] = row.e.i
+      end
+    end
+    T.eq(items, { { z = HY, 8, 6, 3 }, { z = BD, 7, 5, 2 }, { z = HY, 4, 1 } })
+    T.eq({ rows[2].first, rows[2].last }, { EVENING + 1200, EVENING + 4200 })
+  end)
+
+  T.it("folds drops nobody shared a name for by place and time, as before", function()
+    local book = {}
+    News.Add(book, Loot({ i = 1, at = EVENING, p = "Alva Abendrot", w = {} }), EVENING + 3600)
+    News.Add(book, Loot({ i = 2, at = EVENING + 600, p = "Pell Quellgrund", w = {} }), EVENING + 3600)
+    T.eq(Kinds(News.Feed(News.Sorted(book), {}, "all", Day)), { "day", "block", "item", "item" })
   end)
 
   T.it("keeps a single drop as its own row", function()

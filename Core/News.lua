@@ -18,7 +18,7 @@ News.MERGE = 600           -- seconds within which one member's same item is one
 News.FUTURE = 3600         -- seconds a received time may lie after the own clock
 News.WITNESSES = 5         -- witness names kept per entry
 News.WIRE_ENTRIES = 20     -- entries a message carries
-News.BLOCK_GAP = 7200      -- seconds between two drops that still fold into one raid block
+News.BLOCK_GAP = 14400     -- seconds between two drops that still fold into one raid block
 News.NAME_MAX = 64
 
 local KINDS = { loot = true, legacy = true, level = true }
@@ -391,38 +391,80 @@ function News.Place(e, ids)
   return e.zi or (e.z and ids[e.z]) or e.z
 end
 
--- Loot entries (newest first) in runs: two or more of the same instance, each less than BLOCK_GAP from the
--- next, make a block; any other drop stands alone
+-- The people of a loot entry, as name keys: who looted it and who saw it. A drop nobody shared a name for
+-- (all witnesses had sharing off) gets NOBODY too, so such drops still fold by place and time.
+local NOBODY = "\0"
+local function People(e)
+  local list = { ns.Names.Key(e.p) }
+  if type(e.w) == "table" then
+    for _, name in ipairs(e.w) do list[#list + 1] = ns.Names.Key(name) end
+  end
+  if #list == 1 then list[2] = NOBODY end
+  return list
+end
+
+-- Loot entries (newest first) in raid blocks: drops of the same instance that share a person (looter or
+-- witness), each less than BLOCK_GAP from that person's next drop there, make one block, also when another
+-- group's drops come in between. Two groups in one raid at the same time stay apart: their drops share
+-- nobody (seen 2026-12-14, two groups in Hyjal and one in the Barrow Deeps cut each other into pieces).
+-- Any other drop stands alone.
 local function LootUnits(loot, units)
   local ids = News.PlaceIds(loot)
-  local n = 1
-  while n <= #loot do
-    local last = n
-    local place = News.Place(loot[n], ids)
-    while loot[last + 1] and place ~= nil and News.Place(loot[last + 1], ids) == place
-      and loot[last].at - loot[last + 1].at < News.BLOCK_GAP do
-      last = last + 1
+  local parent, places = {}, {}
+  local function Root(n)
+    while parent[n] ~= n do
+      parent[n] = parent[parent[n]]
+      n = parent[n]
     end
-    if last == n then
-      local e = loot[n]
+    return n
+  end
+  for n, e in ipairs(loot) do
+    parent[n] = n
+    local place = News.Place(e, ids)
+    if place ~= nil then
+      local last = places[place] or {}
+      places[place] = last
+      for _, key in ipairs(People(e)) do
+        local m = last[key]
+        if m and loot[m].at - e.at < News.BLOCK_GAP then
+          local a, b = Root(m), Root(n)
+          if a ~= b then parent[b] = a end
+        end
+        last[key] = n
+      end
+    end
+  end
+  local blocks, order = {}, {}
+  for n in ipairs(loot) do
+    local root = Root(n)
+    if not blocks[root] then
+      blocks[root] = {}
+      order[#order + 1] = root
+    end
+    local list = blocks[root]
+    list[#list + 1] = loot[n]
+  end
+  for _, root in ipairs(order) do
+    local list = blocks[root]
+    if #list == 1 then
+      local e = list[1]
       local zi = e.zi or (e.z and ids[e.z]) or nil
       units[#units + 1] = { kind = "loot", at = e.at, rows = { { row = "entry", e = e, zi = zi } } }
     else
+      local place = News.Place(list[1], ids)
       local zi = type(place) == "number" and place or nil
-      local head = { row = "block", z = loot[n].z, zi = zi, first = loot[last].at, last = loot[n].at, q4 = 0, q5 = 0,
+      local head = { row = "block", z = list[1].z, zi = zi, first = list[#list].at, last = list[1].at, q4 = 0, q5 = 0,
         mounts = 0 }
       local rows, seen = { head }, {}
-      for m = n, last do
-        local e = loot[m]
+      for _, e in ipairs(list) do
         if e.m then head.mounts = head.mounts + 1 end
         if e.q == 4 then head.q4 = head.q4 + 1 elseif e.q and e.q >= 5 then head.q5 = head.q5 + 1 end
         rows[#rows + 1] = { row = "item", e = e }
         Witnesses(e.w, seen)
       end
       if #seen > 0 then rows[#rows + 1] = { row = "seen", w = seen } end -- (all witnesses had sharing off)
-      units[#units + 1] = { kind = "loot", at = loot[n].at, rows = rows }
+      units[#units + 1] = { kind = "loot", at = list[1].at, rows = rows }
     end
-    n = last + 1
   end
 end
 
