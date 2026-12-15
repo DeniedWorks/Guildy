@@ -1901,6 +1901,50 @@ T.describe("Harvest", function()
     T.eq(profView.Status:IsShown(), false)
     T.eq(errors, {})
   end)
+
+  -- Reported 2026-12-15 (CurseForge, Empi3): after a run the results stood where the recipe book belongs,
+  -- and a click on a member only marked the row
+  T.it("gives the recipe book back when a member or a profession is clicked after a run", function()
+    ns.UI.SelectTab("professions")
+    local view = ns.UI.TabView("professions")
+    local function Results()
+      view.statusClosed = nil
+      view:Refresh()
+      T.truthy(view.Status:IsShown(), "results shown after the run")
+    end
+    local function MemberRow()
+      for _, row in ipairs(view.Members.rows) do
+        if row:IsShown() and row.item and row.item.member then return row end
+      end
+    end
+    Results()
+    local row = MemberRow()
+    row:GetScript("OnMouseUp")(row, "LeftButton")
+    T.eq(view.Status:IsShown(), false, "a member")
+    T.truthy(view.BookBox:IsShown(), "the recipe book is back")
+    T.eq(view.memberKey, row.item.member.key)
+    Results()
+    local prof = view.Rail.rows[1]
+    prof:GetScript("OnMouseUp")(prof, "LeftButton")
+    T.eq(view.Status:IsShown(), false, "a profession")
+    T.truthy(view.BookBox:IsShown(), "the recipe book is back")
+    -- the menu of a right click is no reason to close them
+    Results()
+    row = MemberRow()
+    row:GetScript("OnMouseUp")(row, "RightButton")
+    T.truthy(view.Status:IsShown(), "a right click leaves the results")
+    -- while a run goes on its status stays, and its results show afterwards
+    local isRunning, progress = ns.Harvest.IsRunning, ns.Harvest.Progress
+    ns.Harvest.IsRunning = function() return true end
+    ns.Harvest.Progress = function() return 1, 2, 1, 1, 4, 30 end
+    row:GetScript("OnMouseUp")(row, "LeftButton")
+    T.truthy(view.Status:IsShown(), "still reading")
+    ns.Harvest.IsRunning, ns.Harvest.Progress = isRunning, progress
+    view:Refresh()
+    T.truthy(view.Status:IsShown(), "the results of the run")
+    view.Status.Close:GetScript("OnClick")()
+    T.eq(errors, {})
+  end)
 end)
 T.describe("Hall of Fame", function()
   T.it("reads own and nearby statistics, merges shared ones and shows both views", function()

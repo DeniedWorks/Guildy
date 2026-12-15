@@ -245,7 +245,8 @@ local function Build(panel)
   status:SetWidth(BOOK_W + 100)
   status.Title = W.Text(status, "GameFontNormal", L.HARVEST_STATUS)
   status.Title:SetPoint("TOPLEFT", 10, -8)
-  -- after a run: close the results to get the recipe book back (the next run shows them again)
+  -- after a run: close the results to get the recipe book back, as a click on a member or a profession
+  -- does (the next run shows them again)
   status.Close = ns.Skin.Apply("CloseButton", ns.CreateFrame("Button", nil, status, "UIPanelCloseButton"))
   status.Close:SetSize(24, 24)
   status.Close:SetPoint("TOPRIGHT", -2, -2)
@@ -439,6 +440,7 @@ local function Build(panel)
     row:SetScript("OnMouseUp", function(self)
       if not self.group then return end
       view.skill, view.memberKey, view.recipeQuery = self.group.skillLine, nil, ""
+      view.statusClosed = true -- (the results of a run stand where the book belongs; Refresh keeps them while it runs)
       view.BookSearch:SetText("")
       if view.query ~= "" then view.Search:SetText("") else view:Refresh() end
     end)
@@ -557,6 +559,7 @@ local function Build(panel)
         return
       end
       view.memberKey, view.recipeQuery = item.member.key, ""
+      view.statusClosed = true
       view.BookSearch:SetText("")
       view:Refresh()
     end)
