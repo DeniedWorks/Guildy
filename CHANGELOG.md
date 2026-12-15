@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.35.0
+
+- New: "Set main..." completes the name while you type. Guildy adds the first guild member whose name starts
+  with your letters, Enter keeps it, and typing on replaces the added part. Thanks to theAnton81 for the idea!
+- Fixed: after "Read online members" in the Professions tab, the list of results stayed where the recipe book
+  belongs. A click on a member or a profession now closes it and shows the recipes again. Thanks to Empi3 for
+  the report!
+
 ## 1.34.0
 
 - New: looted items in the guild news work like any item link. Shift-click puts the item into your open chat
