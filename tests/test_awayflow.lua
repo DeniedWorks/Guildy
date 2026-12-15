@@ -80,6 +80,27 @@ T.describe("Summary after a login", function()
     T.eq(w.errors, {})
   end)
 
+  T.it("takes a Shift or Ctrl click on a looted item as one on its link, any other opens the member", function()
+    local w = World({ lastLogout = NOW - 2 * 86400 }, EVENTS)
+    local link, key, clicked = "|cffa335ee|Hitem:19019::::::::60:::::|h[Donnerzorn]|h|r", nil, {}
+    rawset(w.env, "GetItemInfo", function() return "Donnerzorn", link end)
+    rawset(w.env, "IsModifiedClick", function(action) return action == key end)
+    rawset(w.env, "HandleModifiedItemClick", function(text) clicked[#clicked + 1] = text return false end)
+    local row = Window(w).Deeds.Rows[1] or Window(w).People.Rows[1]
+    row:Set({ name = "Au Tsch", link = "item:19019", at = NOW })
+    for _, action in ipairs({ "CHATLINK", "DRESSUP" }) do
+      key = action
+      row:GetScript("OnClick")(row, "LeftButton")
+    end
+    T.eq(clicked, { link, link })
+    T.eq(Said(w, "Au Tsch"), nil, "no member page for these")
+    key = nil
+    row:GetScript("OnClick")(row, "LeftButton")
+    T.eq(#clicked, 2)
+    T.truthy(Said(w, "Au Tsch"), "a plain click opens the member")
+    T.eq(w.errors, {})
+  end)
+
   T.it("says it in one chat line instead, or nothing, as the option says", function()
     local w = World({ lastLogout = NOW - 2 * 86400, awayMode = "chat" }, EVENTS)
     T.eq(Window(w), nil)

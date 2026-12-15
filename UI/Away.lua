@@ -37,7 +37,7 @@ local function OpenMember(name)
 end
 
 -- One line of a list: a mark (Info & Log's) or an item icon, the name, what happened, how long ago.
--- A click on the name opens the member's page; over an item its tooltip.
+-- A click opens the member's page; over an item its tooltip, and Shift or Ctrl click as on an item link.
 local function Line(parent)
   local row = ns.CreateFrame("Button", nil, parent)
   row:SetHeight(ROW)
@@ -58,7 +58,15 @@ local function Line(parent)
   row.What:SetPoint("LEFT", row.Name, "RIGHT", 8, 0)
   row.What:SetPoint("RIGHT", row.When, "LEFT", -8, 0)
   row.What:SetWordWrap(false)
-  row:SetScript("OnClick", function(self) OpenMember(self.member) end)
+  row:SetScript("OnClick", function(self, button)
+    -- with Shift or Ctrl held over an item the click is for the item, also when no chat line is open
+    local modified = rawget(_G, "IsModifiedClick")
+    if self.link and modified and (modified("CHATLINK") or modified("DRESSUP")) then
+      UI.NewsLinkClick(self.link, button)
+    else
+      OpenMember(self.member)
+    end
+  end)
   row:SetScript("OnEnter", function(self)
     if not self.link then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")

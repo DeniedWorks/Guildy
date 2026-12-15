@@ -174,6 +174,15 @@ function GameNews.ItemName(itemID)
   return nil
 end
 
+-- The item's full link, as the chat takes it; nil (and asked for) until the client knows the item
+function GameNews.ItemLink(itemID)
+  local item = rawget(_G, "C_Item")
+  local _, link = ns.Try(item and item.GetItemInfo or rawget(_G, "GetItemInfo"), itemID)
+  if type(link) == "string" and not ns.AnySecret(link) and link:find("|Hitem:", 1, true) then return link end
+  GameNews.ItemName(itemID)
+  return nil
+end
+
 function GameNews.ItemIcon(itemID)
   local item = rawget(_G, "C_Item")
   local icon = item and item.GetItemIconByID and ns.Try(item.GetItemIconByID, itemID)

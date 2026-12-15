@@ -210,6 +210,14 @@ end
 -- (the Overview's news box shows the same rows, UI/TabOverview.lua)
 UI.NewsRowText, UI.NewsLink = RowText, LinkOf
 
+-- A click on a row with an item (link: what LinkOf gave) is Blizzard's click on an item link: with the
+-- player's keys for it, by default Shift puts the link into the open chat line and Ctrl tries the item on
+function UI.NewsLinkClick(link, button)
+  local id = button == "LeftButton" and type(link) == "string" and tonumber(link:match("^item:(%d+)"))
+  local full = id and ns.GameNews.ItemLink(id)
+  if full then ns.Try(rawget(_G, "HandleModifiedItemClick"), full) end
+end
+
 -- In-place editor for the MOTD or guild info box: Edit sets Blizzard's editor up, Save hands it the text
 local function Editor(view, box, kind, label)
   local L = ns.L
@@ -472,6 +480,7 @@ local function Build(panel)
       end
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row:SetScript("OnMouseUp", function(self, button) UI.NewsLinkClick(LinkOf(self.item), button) end)
   end, function(row, item)
     row.item = item
     local indent = item.row == "item" and 12 or 0

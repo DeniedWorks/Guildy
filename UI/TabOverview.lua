@@ -127,6 +127,7 @@ function UI.OverviewChangesBox(parent)
       UI.ScorePanel.Hide()
       GameTooltip:Hide()
     end)
+    row:SetScript("OnMouseUp", function(self, button) UI.NewsLinkClick(self.link, button) end)
   end, function(row, change)
     row.link = nil
     if change.e then

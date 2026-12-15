@@ -401,6 +401,52 @@ T.describe("Guild news between Guildy users", function()
     T.eq(errors, {})
   end)
 
+  T.it("treats a click on looted items like one on an item link: chat link and dressing room", function()
+    Clear()
+    local clicked, handled = {}, true
+    rawset(env, "HandleModifiedItemClick", function(link) clicked[#clicked + 1] = link return handled end)
+    rawset(env, "GetItemInfo", function(id) if id == 19019 then return "Donnerzorn", EPIC end end)
+    local function Click(row, button)
+      local script = row:GetScript("OnMouseUp") or row:GetScript("OnClick")
+      script(row, button or "LeftButton")
+    end
+    local drop = { k = "loot", p = "Au Tsch", at = now - 3600, i = 19019, q = 4, w = { "Au Tsch" } }
+    ns.News.Add(ns.GuildData().news, drop, now)
+    -- Info & Log
+    env.CommunitiesFrame:Show()
+    ns.UI.SelectTab("info")
+    local view = ns.UI.TabView("info")
+    view:SetFilter("loot")
+    view:RefreshLog()
+    local found
+    for _, row in pairs(view.Log.rows) do
+      if row.item and row.item.e and row.item.e.i == 19019 then found = row end
+    end
+    T.truthy(found, "the drop has a row")
+    Click(found)
+    T.eq(clicked, { EPIC })
+    Click(found, "RightButton")
+    T.eq(#clicked, 1)
+    -- no item, or one the client does not know yet: nothing happens
+    found.item = { row = "day", at = now }
+    Click(found)
+    found.item = { row = "entry", e = { k = "legacy", p = "Au Tsch", at = now, i = 19019 } }
+    Click(found)
+    found.item = { row = "entry", e = { k = "loot", p = "Au Tsch", at = now, i = 19020, q = 4 } }
+    Click(found)
+    T.eq(#clicked, 1)
+    view:SetFilter("all")
+    -- the Overview's comings and goings
+    local box = ns.UI.OverviewChangesBox(ns.CreateFrame("Frame"))
+    box:Fill()
+    for _, row in pairs(box.List.rows) do if row.link == "item:19019" then Click(row) end end
+    T.eq(clicked, { EPIC, EPIC })
+    rawset(env, "HandleModifiedItemClick", nil)
+    Click(found) -- a client without Blizzard's function: no error
+    rawset(env, "GetItemInfo", nil)
+    T.eq(errors, {})
+  end)
+
   T.it("mixes loot, challenges and level 60 into the Overview's comings and goings", function()
     Clear()
     local book = ns.GuildData().news
