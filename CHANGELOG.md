@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.34.0
+
+- New: looted items in the guild news work like any item link. Shift-click puts the item into your open chat
+  line, Ctrl-click shows it in the dressing room. Works in Info & Log, in the Overview and in the window after
+  logging in.
+- Changed: the guild news keep raid groups together. When several groups raid at the same time, each gets one
+  block with its own loot, where before their drops cut each other into many small pieces. Two groups in the
+  same raid get a block each. Guildy tells them apart by who looted and who saw the drops.
+- Changed: a raid block ends after four hours without a drop, before it was two.
+
 ## 1.33.0
 
 - New: officers can change the sign-up line at the end of Guildy's event posts in guild chat, for
