@@ -38,6 +38,24 @@ T.describe("Events", function()
       { yes = 2, maybe = 1, no = 1, open = 1 })
   end)
 
+  T.it("keeps an opt-in confirmation notice separate from the description", function()
+    for _, text in ipairs({ "", "Be ready\nat the gate", "  Привіт  ", "ordinary [Guildy: Confirmation required]" }) do
+      T.eq({ E.ReadDescription(E.Description(text, true)) }, { text, true })
+      T.eq({ E.ReadDescription(E.Description(text, false)) }, { text, false })
+    end
+    local room = E.DESC_MAX - #E.Description("a", true) + 1
+    T.eq(#E.Description(string.rep("a", room), true), E.DESC_MAX)
+    T.eq(E.Description(string.rep("a", room) .. "b", true), nil)
+    T.eq(E.Description(string.rep("a", E.DESC_MAX), false), string.rep("a", E.DESC_MAX))
+  end)
+
+  T.it("counts only confirmed players toward a reviewed roster", function()
+    local invites = {}
+    for status = 0, 8 do invites[#invites + 1] = { status = status, answer = E.Answer(status) } end
+    T.eq(E.Counts(invites, true), { yes = 1, pending = 2, maybe = 2, no = 2, open = 2 })
+    T.eq(E.Counts(invites, false), { yes = 3, maybe = 2, no = 2, open = 2 })
+  end)
+
   T.it("is due 30 minutes before the start, until it starts", function()
     local start = E.Stamp(2026, 12, 4, 20, 0)
     T.eq(E.Due(start, start - 31), nil)

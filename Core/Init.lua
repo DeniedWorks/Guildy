@@ -128,6 +128,7 @@ local HANDLERS = {
   CHAT_MSG_WHISPER = function(text, sender, ...)
     ns.GameBlacklist.OnName(sender, "whisper")
     ns.Chat.OnWhisper(sender)
+    ns.GameEvents.OnInvitation(text, sender)
     ns.TradeSkill.OnChatMessage(text, sender, select(10, ...))
   end,
   CHAT_MSG_CHANNEL = function(text, sender, ...) ns.TradeSkill.OnChatMessage(text, sender, select(10, ...)) end,

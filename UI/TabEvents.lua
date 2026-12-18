@@ -15,6 +15,7 @@ local STANDBY_COLOR, OUT_COLOR = "7fb4ff", "c8643c" -- Warteposition, Nicht dabe
 local DOT = "|TInterface\\AddOns\\Guildy\\Textures\\Dot:8:8:0:0:32:32:0:32:0:32:%d:%d:%d|t"
 local ICONS = { yes = W.ICON_YES, maybe = W.ICON_WAIT, no = W.ICON_NO }
 local GE
+local requestedEvent -- event to show on the next J
 
 local function Rgb(hex)
   return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
@@ -52,8 +53,17 @@ local function StatusName(answer, inviteType)
   return L.EV_OPEN_ANSWER
 end
 
+local function RosterStatus(status)
+  if status == nil then return ns.L.EV_OPEN_ANSWER end
+  if E.Pending(status) then return Colored(ANSWER_COLORS.open, ns.L.EV_PENDING) end
+  local color = status == E.STANDBY and STANDBY_COLOR or status == 4 and OUT_COLOR or ANSWER_COLORS[E.Answer(status)]
+  return Colored(color, GE.StatusLabel(status))
+end
+
 local function CountsText(counts)
-  if not counts then return "" end
+  if counts.pending then
+    return ("%s %d  %s %d"):format(Icon("yes"), counts.yes, Icon("maybe"), counts.pending)
+  end
   return ("%s %d  %s %d  %s %d"):format(Icon("yes"), counts.yes, Icon("maybe"), counts.maybe, Icon("no"), counts.no)
 end
 
@@ -162,6 +172,64 @@ local FOOTER = 40   -- the row of actions at the bottom
 local REST_ROW = 22 -- a line under the columns (role unknown, tentative, declined, not answered)
 
 local RoleItems -- (below: the role menu, which the detail's role button opens)
+
+local function BuildInvitation(view, d)
+  local L = ns.L
+  local box = ns.Pad.Popup(W.Box(d, 0.06, 0.98))
+  d.Invitation = box
+  box:SetFrameStrata("DIALOG")
+  box:SetSize(440, 188)
+  box:SetPoint("CENTER")
+  box:EnableMouse(true)
+  box:Hide()
+  box.Title = W.Text(box, "GameFontNormal")
+  box.Title:SetPoint("TOPLEFT", 16, -14)
+  box.Title:SetPoint("RIGHT", -16, 0)
+  box.Title:SetWordWrap(false)
+  box.Help = W.Text(box, "GameFontHighlightSmall", L.EV_INVITE_HELP)
+  box.Help:SetPoint("TOPLEFT", box.Title, "BOTTOMLEFT", 0, -10)
+  box.Help:SetPoint("RIGHT", -16, 0)
+  box.Edit = W.EditBox(box, 396)
+  box.Edit:SetPoint("TOPLEFT", 22, -80)
+  box.Edit:SetMaxLetters(40)
+  box.Edit:SetScript("OnChar", function(self) UI.CompleteMember(self, ns.Names.Key(ns.PlayerName())) end)
+  box.Edit:SetScript("OnEscapePressed", function() box:Hide() end)
+  box.Result = W.Text(box, "GameFontNormalSmall")
+  box.Result:SetPoint("TOPLEFT", box.Edit, "BOTTOMLEFT", -6, -10)
+  box.Result:SetPoint("RIGHT", -16, 0)
+  local function Send(guest)
+    local item = view:PickedItem()
+    if not item or item.key ~= box.key then box:Hide() return end
+    local name = box.Edit:GetText() or ""
+    local ok, err = GE.Invite(item, name, guest)
+    if ok then
+      box.Edit:SetText("")
+      box.Result:SetText(Colored(ANSWER_COLORS.yes, L.EV_INVITE_SENT:format(ns.Names.Normalize(name))))
+    else
+      box.Result:SetText(Colored(ANSWER_COLORS.no, err))
+    end
+    box.Edit:SetFocus()
+  end
+  box.Close = W.Button(box, L.BATCH_CLOSE, function() box:Hide() end, 74, { small = true })
+  box.Close:SetPoint("BOTTOMRIGHT", -14, 14)
+  box.Whisper = W.Button(box, L.WHISPER, function() Send(false) end, 90, { small = true })
+  box.Whisper:SetPoint("BOTTOMLEFT", 14, 14)
+  box.Guest = W.Button(box, L.EV_INVITE_GUEST, function() Send(true) end, 120, { small = true })
+  box.Guest:SetPoint("LEFT", box.Whisper, "RIGHT", 6, 0)
+  box:HookScript("OnHide", function() box.Edit:ClearFocus() end)
+  d.Invite = W.Button(d, L.INVITE, function()
+    local item = view:PickedItem()
+    if not item then return end
+    if not GE.IsOpen(item.key) then GE.Open(item) end
+    box.key = item.key
+    box.Title:SetText(L.EV_INVITE_TITLE:format(item.name))
+    box.Edit:SetText("")
+    box.Result:SetText("")
+    box:Show()
+    box.Edit:SetFocus()
+  end, 70, { small = true })
+  W.Tooltip(d.Invite, L.INVITE, L.EV_INVITE_HELP)
+end
 
 local function BuildDetail(view, box)
   local L = ns.L
@@ -278,17 +346,18 @@ local function BuildDetail(view, box)
   d.FooterLine:SetPoint("BOTTOMLEFT", 0, FOOTER - 8)
   d.FooterLine:SetPoint("BOTTOMRIGHT", 0, FOOTER - 8)
   d.FooterLine:SetColorTexture(1, 1, 1, 0.1)
-  d.Link = W.Button(d, L.EV_OPEN_BLIZZARD, function() OpenBlizzard(view:PickedItem()) end, 200, { small = true })
+  BuildInvitation(view, d)
+  d.Link = W.Button(d, L.EV_OPEN_BLIZZARD, function() OpenBlizzard(view:PickedItem()) end, 130, { small = true, maxWidth = 180 })
   d.Link:SetPoint("BOTTOMLEFT", 0, 0)
   W.Tooltip(d.Link, L.EV_OPEN_BLIZZARD, L.EV_EDIT_HINT)
   d.Edit = W.Button(d, L.EV_EDIT, function()
     local item = view:PickedItem()
     if item then view:OpenForm(item) end
-  end, 120, { small = true })
+  end, 60, { small = true, maxWidth = 104 })
   d.Announce = W.Button(d, L.EV_ANNOUNCE_BUTTON, function()
     local item = view:PickedItem()
     if item and GE.Announce(item) then view:RenderDetail() end
-  end, 200, { small = true })
+  end, 130, { small = true, maxWidth = 170 })
   -- greyed out for a while after a post (GE.REPOST_WAIT): the tooltip names the wait, so it must work disabled
   if d.Announce.SetMotionScriptsWhileDisabled then d.Announce:SetMotionScriptsWhileDisabled(true) end
   W.Tooltip(d.Announce, L.EV_ANNOUNCE_BUTTON, function()
@@ -414,6 +483,100 @@ local function NameText(invite, dim, size)
   size = size or 16
   if dim then return ClassIcon(invite.classFile, size) .. "|cff6e685a" .. invite.name .. "|r" end
   return ClassIcon(invite.classFile, size) .. W.ClassName(invite.name, invite.classFile)
+end
+
+local function BuildReview(view, d)
+  local L = ns.L
+  d.Review = W.Box(d)
+  d.Review:SetPoint("TOPLEFT", d.Total, "BOTTOMLEFT", 0, -10)
+  d.Review:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, FOOTER)
+  d.Sort = W.Button(d, "", function()
+    UI.SetEventOrder(UI.EventOrder() == "name" and "signup" or "name")
+  end, 60, { small = true })
+  d.Sort:SetPoint("RIGHT", d.Classes, "LEFT", -10, 0)
+  W.Tooltip(d.Sort, function()
+    return UI.EventOrder() == "name" and L.EV_ORDER_NAME or L.EV_ORDER_SIGNUP
+  end, function()
+    return UI.EventOrder() == "name" and L.EV_ORDER_TO_SIGNUP or L.EV_ORDER_TO_NAME
+  end)
+  d.Review.List = W.ScrollList(d.Review, 26, function(row)
+    row.view = view
+    row.Name = NameButton(row, "GameFontHighlight")
+    row.Name:SetPoint("LEFT", 6, 0)
+    row.Role = W.Text(row, "GameFontHighlightSmall")
+    row.Role:SetPoint("LEFT", row, "CENTER", -94, 0)
+    row.Name:SetPoint("RIGHT", row.Role, "LEFT", -8, 0)
+    row.Role:SetWidth(108)
+    row.Role:SetWordWrap(false)
+    row.Status = W.Text(row, "GameFontHighlightSmall")
+    row.Status:SetPoint("LEFT", row.Role, "RIGHT", 8, 0)
+    row.Status:SetWordWrap(false)
+    row.Action = W.Button(row, "", function()
+      local item, invite = view:PickedItem(), row.Name.invite
+      if not item or item.key ~= row.key or not invite.action then return end
+      local ok = GE.WithOpen(item, function()
+        if view.picked ~= item.key or UI.Current() ~= "events" or not UI.IsShown()
+          or view.Form:IsShown() or not d.Review:IsShown() then return end
+        if not GE.SetStatus(item, invite, invite.action) then
+          ns.Print(L.EV_ERR_STATUS)
+          GE.Open(item)
+        end
+      end)
+      if not ok then ns.Print(L.EV_ERR_STATUS) end
+    end, 100, { small = true, maxWidth = 136 })
+    row.Action:SetPoint("RIGHT", -4, 0)
+    row.Status:SetPoint("RIGHT", row.Action, "LEFT", -4, 0)
+  end, function(row, invite)
+    local item = view:PickedItem()
+    if not item then return end
+    row.key = item.key
+    row.Name.invite = invite
+    row.Name:SetText(NameText(invite, invite.answer == "no"))
+    local role = RoleOfInvite(invite, item.key)
+    row.Role:SetText(role and RoleMark(role) .. Colored(ROLE_COLORS[role], L["EV_PICK_" .. role:upper()]) or L.EV_ROLE_NONE)
+    row.Status:SetText(RosterStatus(invite.status))
+    row.Action:SetText(invite.action == E.CONFIRMED and L.EV_CONFIRM or L.EV_ST_STANDBY)
+    row.Action:SetShown(invite.action ~= nil and not item.started)
+  end)
+  d.Review.List:Place(4, -4, -4, 4)
+end
+
+local function FillReview(d, detail, key)
+  local L = ns.L
+  local pending, confirmed, rest = {}, {}, {}
+  local roles = { tank = 0, heal = 0, dps = 0 }
+  for _, invite in ipairs(E.Sorted(detail.invites, UI.EventOrder(), ns.Names.Key)) do
+    if E.Pending(invite.status) then
+      pending[#pending + 1] = invite
+    elseif invite.status == E.CONFIRMED then
+      confirmed[#confirmed + 1] = invite
+      local role = RoleOfInvite(invite, key)
+      if role then roles[role] = roles[role] + 1 end
+    else
+      rest[#rest + 1] = invite
+    end
+  end
+  d.Total:SetText(tostring(#confirmed))
+  d.TotalLabel:SetText(Colored(ANSWER_COLORS.yes, L.EV_ST_CONFIRMED))
+  d.TotalMaybe:SetText(Colored(ANSWER_COLORS.open, #pending .. " " .. L.EV_PENDING))
+  d.TotalNo:SetText("")
+  local parts = {}
+  for _, role in ipairs(E.ROLES) do
+    local icon = RoleMark(role, 16)
+    if icon == "" then icon = L["EV_PICK_" .. role:upper()] .. " " end
+    parts[#parts + 1] = icon .. Colored(ROLE_COLORS[role], roles[role])
+  end
+  d.Classes:SetText(table.concat(parts, "   "))
+  d.Sort:SetText(UI.EventOrder() == "name" and "A-Z" or "1-2-3")
+  local rows = pending
+  for _, list in ipairs({ confirmed, rest }) do
+    for _, invite in ipairs(list) do rows[#rows + 1] = invite end
+  end
+  if d.Review.key ~= key then
+    d.Review.key = key
+    d.Review.List:SetVerticalScroll(0)
+  end
+  d.Review.List:SetItems(rows)
 end
 
 -- A role column: its sign, name and count, then the names (damage in two lists); "+ n" when they do not fit
@@ -698,15 +861,17 @@ local function BuildForm(view, box)
   f.Desc = W.InputArea(f.DescBox)
   f.Desc:SetPoint("TOPLEFT", 6, -6)
   f.Desc:SetPoint("BOTTOMRIGHT", -26, 6)
-  f.Desc.EditBox:SetMaxLetters(255)
+  f.Desc.EditBox:SetMaxLetters(E.DESC_MAX)
   f.Desc:SetScript("OnSizeChanged", function(self, width) self.EditBox:SetWidth(math.max(50, width or 300)) end)
 
   f.Announce = Check(f, L.EV_FORM_ANNOUNCE)
   f.Announce:SetPoint("TOPLEFT", f.DescBox, "BOTTOMLEFT", -4, -10)
   f.Lock = Check(f, L.EV_FORM_LOCK)
   f.Lock:SetPoint("TOPLEFT", f.Announce, "BOTTOMLEFT", 0, -2)
-  f.LockHint = W.Text(f, "GameFontDisableSmall", L.EV_FORM_LOCK_HINT)
-  f.LockHint:SetPoint("LEFT", f.Lock.Label, "RIGHT", 8, 0)
+  W.Tooltip(f.Lock, L.EV_FORM_LOCK, L.EV_FORM_LOCK_HINT)
+  f.Review = Check(f, L.EV_REVIEW)
+  f.Review:SetPoint("LEFT", f.Lock.Label, "RIGHT", 22, 0)
+  W.Tooltip(f.Review, L.EV_REVIEW, L.EV_REVIEW_HELP)
   f.Remind = W.Text(f, "GameFontDisableSmall", L.EV_FORM_REMIND)
   f.Remind:SetPoint("TOPLEFT", f.Lock, "BOTTOMLEFT", 4, -8)
   f.Remind:SetPoint("RIGHT", f, "RIGHT", 0, 0)
@@ -780,7 +945,7 @@ local function Build(panel)
   local L = ns.L
   GE = ns.GameEvents
   ERRORS = { name = L.EV_ERR_NAME, past = L.EV_ERR_PAST, rights = L.EV_ERR_RIGHTS, trial = L.EV_ERR_TRIAL,
-    busy = L.EV_ERR_BUSY, api = L.EV_ERR_API, notopen = L.EV_ERR_NOTOPEN }
+    busy = L.EV_ERR_BUSY, api = L.EV_ERR_API, notopen = L.EV_ERR_NOTOPEN, description = L.EV_ERR_DESC }
   local view = {}
 
   local page = W.Page(panel)
@@ -873,8 +1038,12 @@ local function Build(panel)
       row.Counts:SetText("")
     else
       -- Bestätigt, Nicht dabei, Warteposition by the calendar's own names
-      local status = item.status
-      if status == 3 or status == 4 or status == 5 then
+      local status = detail and detail.myStatus or item.status
+      if GE.Invited(item) and E.Answer(status) == "open" then
+        row.Answer:SetText(Colored(ANSWER_COLORS.open, L.EV_ST_INVITED))
+      elseif detail and detail.review then
+        row.Answer:SetText(RosterStatus(status))
+      elseif status == 3 or status == 4 or status == 5 then
         local hex = status == 5 and STANDBY_COLOR or status == 4 and OUT_COLOR or ANSWER_COLORS.yes
         row.Answer:SetText(Colored(hex, GE.StatusLabel(status)))
       else
@@ -891,6 +1060,7 @@ local function Build(panel)
   view.Empty:SetJustifyH("CENTER")
 
   BuildDetail(view, right)
+  BuildReview(view, view.Detail)
   BuildForm(view, right)
 
   -- nothing picked (no events yet): what the tab is, and the way to the first event
@@ -938,7 +1108,7 @@ local function Build(panel)
       for _, entry in ipairs(detail and detail.invites or {}) do
         if entry.name == invite.name then current = entry end
       end
-      current = current or invite
+      if not current or self.picked ~= item.key then return end
       local items = { { text = W.ClassName(current.name, current.classFile), isTitle = true } }
       local blizzard = function(name, fallback)
         local text = rawget(_G, name)
@@ -977,6 +1147,7 @@ local function Build(panel)
     local d = self.Detail
     local item = self:PickedItem()
     local formShown = self.Form:IsShown()
+    if formShown or not item or d.Invitation.key ~= item.key then d.Invitation:Hide() end
     d:SetShown(item ~= nil and not formShown)
     self.Intro:SetShown(item == nil and not formShown)
     if not item then
@@ -992,17 +1163,27 @@ local function Build(panel)
     local parts = { date, clock, Relative(item.stamp + shift, now + shift) }
     if detail and detail.creator then parts[#parts + 1] = L.EV_BY:format(detail.creator) end
     d.When:SetText(table.concat(parts, "  ·  "))
-    d.Desc:SetText(detail and detail.description or "")
+    local review = detail and detail.review
+    local description = detail and detail.description or ""
+    if review then description = Colored(ANSWER_COLORS.open, L.EV_REVIEW) .. "  " .. description end
+    d.Desc:SetText(description)
     local locked = detail and detail.locked
     local inviteType = detail and detail.inviteType
     if not item.answerable then
       d.State:SetText(L.EV_ANNOUNCEMENT)
+    elseif review then
+      local status = detail.myStatus or item.status or detail.status
+      local state = E.Answer(status) == "open" and (GE.Invited(item) and L.EV_ST_INVITED or L.EV_YOU_OPEN)
+        or L.EV_YOU:format(RosterStatus(status))
+      d.State:SetText((locked and L.EV_LOCKED .. "  ·  " or "") .. state)
     elseif locked then
       d.State:SetText(L.EV_LOCKED .. "  ·  " .. L.EV_YOU:format(StatusName(item.answer, inviteType)))
     elseif detail and detail.myOptions and detail.myStatus then
       local hex = detail.myStatus == 5 and STANDBY_COLOR or detail.myStatus == 4 and OUT_COLOR
         or ANSWER_COLORS[E.Answer(detail.myStatus)]
       d.State:SetText(L.EV_YOU:format(Colored(hex, GE.StatusLabel(detail.myStatus))))
+    elseif GE.Invited(item) then
+      d.State:SetText(L.EV_ST_INVITED)
     elseif item.answer == "open" then
       d.State:SetText(L.EV_YOU_OPEN)
     else
@@ -1052,23 +1233,29 @@ local function Build(panel)
     elseif not detail then
       local frame = rawget(_G, "CalendarFrame")
       message = (frame and frame:IsShown()) and L.EV_CALENDAR_OPEN or L.EV_LOADING
-    elseif #detail.invites == 0 then
+    elseif #detail.invites == 0 and not review then
       message = L.EV_NOBODY
     end
     d.Message:SetText(message or "")
     d.Message:SetShown(message ~= nil)
     local roster = message == nil
     for _, part in ipairs({ d.Total, d.TotalLabel, d.TotalMaybe, d.TotalNo, d.Classes }) do part:SetShown(roster) end
-    for _, col in pairs(d.Columns) do col:SetShown(roster) end
-    if roster then
+    for _, col in pairs(d.Columns) do col:SetShown(roster and not review) end
+    d.Review:SetShown(roster and review)
+    d.Sort:SetShown(roster and review)
+    if roster and not review then
       FillRoster(d, detail, item.key)
     else
       for _, line in ipairs(d.Rest) do line:Hide() end
+      if roster then FillReview(d, detail, item.key) end
     end
     -- the actions: calendar, edit, announce; delete on the far right
     local canEdit = GE.CanEdit(item)
+    local canInvite = canEdit and detail and item.answerable and not locked and item.stamp > now
+    if not canInvite then d.Invitation:Hide() end
     local last = d.Link
-    for _, entry in ipairs({ { d.Edit, canEdit }, { d.Announce, GE.CanAnnounce(item) } }) do
+    for _, entry in ipairs({ { d.Edit, canEdit and (detail ~= nil or not item.answerable) },
+      { d.Invite, canInvite }, { d.Announce, GE.CanAnnounce(item) } }) do
       local button, shown = entry[1], entry[2] and true or false
       button:SetShown(shown)
       if shown then
@@ -1097,6 +1284,10 @@ local function Build(panel)
       self.picked = key
     elseif kind == "error" and self.Form:IsShown() then
       self:FormError(key)
+    elseif kind == "error" and self.Detail.Invitation:IsShown() then
+      self.Detail.Invitation.Result:SetText(Colored(ANSWER_COLORS.no, key))
+    elseif kind == "error" and UI.Current() == "events" then
+      ns.Print(key)
     end
     local all = GE.List()
     for _, item in ipairs(all) do
@@ -1151,6 +1342,7 @@ local function Build(panel)
 
   -- editing: the event (an item of the list) whose values fill the form
   function view:OpenForm(editing)
+    self.Detail.Invitation:Hide()
     f.shift = GE.Shift()
     local now = GE.Now() + f.shift
     local today = math.floor(now / 1440)
@@ -1180,6 +1372,9 @@ local function Build(panel)
     end
     local detail = editing and GE.Detail(editing.key)
     f.Lock:SetChecked(detail and detail.locked or false)
+    f.Review:SetChecked(detail and detail.review or false)
+    f.Review:SetShown(not editing or editing.answerable)
+    f.Review.Label:SetShown(not editing or editing.answerable)
     f.Announce:SetChecked(not editing)
     f.Announce:SetShown(not editing)
     f.Announce.Label:SetShown(not editing)
@@ -1256,6 +1451,7 @@ local function Build(panel)
     local ok, err = send({
       title = f.Name:GetText() or "", kind = f.kind or "other", stamp = FormStamp(),
       description = f.Desc.EditBox:GetText() or "", locked = f.Lock:GetChecked() == true,
+      review = f.Review:IsShown() and f.Review:GetChecked() == true,
       announce = not f.editing and f.Announce:GetChecked() == true,
     })
     if not ok then
@@ -1268,11 +1464,16 @@ local function Build(panel)
   end
 
   function view:OnShow()
+    if requestedEvent then
+      self.picked, requestedEvent = requestedEvent, nil
+      self:CloseForm(true)
+    end
     GE.Load(true)
     GE.Fill(true)
   end
 
   function view:OnHide()
+    self.Detail.Invitation:Hide()
     GE.Fill(false)
   end
 
@@ -1282,6 +1483,11 @@ end
 -- Opens the tab, on an event when given (the reminder's chat link)
 function UI.ShowEvents(key)
   UI.Show()
+  if not UI.IsShown() then
+    requestedEvent = key
+    UI.SelectTabLater("events")
+    return
+  end
   UI.SelectTab("events")
   local view = UI.TabView("events")
   if view and key and view.Pick then view:Pick(key) end

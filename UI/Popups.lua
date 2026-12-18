@@ -283,7 +283,7 @@ end
 -- Completes a member's name at each letter typed at the end of the box, as Blizzard's own name boxes do:
 -- the added part is marked, so the next letter replaces it. (OnChar does not come for deleting, so a
 -- deleted part stays gone.) except: the member left out.
-local function CompleteMember(edit, except)
+function UI.CompleteMember(edit, except)
   local text = edit:GetText() or ""
   if edit:GetCursorPosition() ~= #text then return end
   local names = {}
@@ -316,7 +316,7 @@ function UI.EditMyMain(m)
     mainBox.Edit = W.EditBox(mainBox, 326)
     mainBox.Edit:SetPoint("TOPLEFT", mainBox.Title, "BOTTOMLEFT", 4, -8)
     mainBox.Edit:SetMaxLetters(64)
-    mainBox.Edit:SetScript("OnChar", function(self) CompleteMember(self, mainBox.member.key) end)
+    mainBox.Edit:SetScript("OnChar", function(self) UI.CompleteMember(self, mainBox.member.key) end)
     mainBox.Edit:SetScript("OnEscapePressed", function() mainBox:Hide() end)
     mainBox.Edit:SetScript("OnEnterPressed", function(self)
       local member = mainBox.member

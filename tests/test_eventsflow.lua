@@ -20,7 +20,9 @@ local function Setup(env)
   env.GetTime = function() return clock end
   env.CanEditGuildEvent = function() return true end
   env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) printed[#printed + 1] = text end }
-  env.C_ChatInfo.SendChatMessage = function(text, kind) chat[#chat + 1] = { text = text, kind = kind } end
+  env.C_ChatInfo.SendChatMessage = function(text, kind, _, target)
+    chat[#chat + 1] = { text = text, kind = kind, target = target }
+  end
   env.C_ChatInfo.SendAddonMessage = function(_, text) sent[#sent + 1] = text end
   env.CalendarFrame = { IsShown = function() return calendarShown end }
   env.EventRegistry = { callbacks = {}, RegisterCallback = function(self, event, fn) self.callbacks[event] = fn end }
@@ -59,6 +61,8 @@ local function Setup(env)
       return invite and invite.answered or { year = 0, month = 0, monthDay = 0, hour = 0, minute = 0 }
     end,
     EventSignUp = function() Count("EventSignUp") events[openedIndex].status = 6 end,
+    CanSendInvite = function() return not env.busy end,
+    EventInvite = function(name) Count("EventInvite") events[openedIndex].guest = name end,
     EventAvailable = function() Count("EventAvailable") events[openedIndex].status = 1 end,
     EventTentative = function() Count("EventTentative") events[openedIndex].status = 8 end,
     EventDecline = function() Count("EventDecline") events[openedIndex].status = 2 end,
@@ -84,6 +88,7 @@ local function Setup(env)
     EventSetDate = function(m, d, y) created.m, created.d, created.y = m, d, y end,
     EventSetTime = function(h, mi) created.h, created.mi = h, mi end,
     EventSetDescription = function(text) created.desc = text end,
+    EventClearAutoApprove = function() Count("ClearAutoApprove") created.auto = false end,
     EventSetLocked = function() created.locked = true end,
     AddEvent = function() Count("AddEvent") end,
     EventCanEdit = function() return env.canEdit end,
@@ -878,6 +883,262 @@ T.describe("Guild events", function()
     view:Refresh()
     return view
   end
+
+  local function Click(button)
+    button:GetScript("OnClick")(button)
+  end
+
+  T.it("creates, reopens and edits a reviewed event independently of locking", function()
+    Reset()
+    env.canEdit = true
+    local view = EventsView()
+    view:OpenForm()
+    local f = view.Form
+    T.eq(f.Review:GetChecked(), false)
+    f.Name:SetText("Kern")
+    f.Review:SetChecked(true)
+    f.Announce:SetChecked(false)
+    f.Desc.EditBox:SetText(string.rep("a", 255))
+    view:Submit()
+    T.eq(calls.AddEvent, nil)
+    T.eq(f.Error:GetText(), ns.L.EV_ERR_DESC)
+    f.Desc.EditBox:SetText("Wasser")
+    view:Submit()
+    T.eq(calls.AddEvent, 1)
+    T.eq(created.auto, false)
+    T.eq(created.locked, nil)
+    T.eq({ E.ReadDescription(created.desc) }, { "Wasser", true })
+    local e = Event("Kern", created.h, created.mi, { d = created.d, desc = created.desc })
+    Fire("CALENDAR_UPDATE_GUILD_EVENTS")
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    T.eq(view.Detail.Review:IsShown(), true)
+    T.eq(view.Detail.Total:GetText(), "0")
+    view:OpenForm(view:PickedItem())
+    T.eq(f.Desc.EditBox:GetText(), "Wasser")
+    T.eq(f.Review:GetChecked(), true)
+    f.Lock:SetChecked(true)
+    view:Submit()
+    Fire("CALENDAR_UPDATE_GUILD_EVENTS")
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    T.eq({ E.ReadDescription(e.desc) }, { "Wasser", true })
+    T.eq(GE.Choices(view:PickedItem()), {})
+    T.eq(view.Detail.Invite:IsShown(), false)
+    view:OpenForm(view:PickedItem())
+    f.Review:SetChecked(false)
+    f.Lock:SetChecked(false)
+    view:Submit()
+    Fire("CALENDAR_UPDATE_GUILD_EVENTS")
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    T.eq(e.desc, "Wasser")
+    T.eq(view.Detail.Review:IsShown(), false)
+    T.eq(GE.Choices(view:PickedItem()), { "yes", "maybe" })
+    env.canEdit = nil
+    ns.UI.SelectTab("chat")
+    T.eq(errors, {})
+  end)
+
+  T.it("signs up as pending, cannot confirm oneself, sees confirmation and can withdraw", function()
+    Reset()
+    env.canEdit = false
+    local e = Event("Kern", 20, 0, { desc = E.Description("", true), inviteType = 1 })
+    local view = EventsView()
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    local item, d = view:PickedItem(), view.Detail
+    Click(d.Buttons[1])
+    T.eq(e.status, 6)
+    e.invites = { { name = "Ran Fred", inviteStatus = 6, classFilename = "MAGE", inviteIsMine = true } }
+    Fire("CALENDAR_UPDATE_INVITE_LIST")
+    T.eq(d.Total:GetText(), "0")
+    T.truthy(d.State:GetText():find(ns.L.EV_PENDING, 1, true))
+    T.eq(d.Review.List.rows[1].Action:IsShown(), false)
+    T.eq(d.Invite:IsShown(), false)
+    T.eq(GE.Answer(item, 3), false)
+    T.eq(GE.SetStatus(item, GE.Detail(item.key).invites[1], 3), false)
+    T.eq(calls.SetInviteStatus, nil)
+    e.invites[1].inviteStatus = 3 -- The agenda updates later.
+    Fire("CALENDAR_UPDATE_INVITE_LIST")
+    T.eq(d.Total:GetText(), "1")
+    T.truthy(d.State:GetText():find(ns.L.EV_ST_CONFIRMED, 1, true))
+    T.eq(GE.Choices(view:PickedItem()), { "remove" })
+    Click(d.Buttons[1])
+    e.invites = {}
+    Fire("CALENDAR_UPDATE_INVITE_LIST")
+    T.eq(d.Total:GetText(), "0")
+    T.eq(GE.Choices(view:PickedItem()), { "yes", "maybe" })
+    env.canEdit = nil
+    ns.UI.SelectTab("chat")
+    T.eq(errors, {})
+  end)
+
+  T.it("reviews a raid by sign-up time, confirms and moves to standby on calendar updates", function()
+    Reset()
+    env.canEdit = true
+    local invites = { { name = "Zz First", classFilename = "MAGE", inviteStatus = 1, answered = nowT },
+      { name = "Aa Maybe", inviteStatus = 8 } }
+    for i = 1, 40 do invites[#invites + 1] = { name = "Mage " .. i, classFilename = "MAGE", inviteStatus = 6 } end
+    Event("Kern", 20, 0, { desc = E.Description("", true), invites = invites })
+    local view = EventsView()
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    local item, d = view:PickedItem(), view.Detail
+    local list = d.Review.List
+    T.eq(#list.items, 42)
+    T.eq(list.rows[1].Name.invite.name, "Zz First")
+    T.eq(GE.Detail(item.key).counts.pending, 41)
+    T.eq(list.rows[1].Action:IsShown(), true)
+    Click(list.rows[1].Action)
+    T.eq(invites[1].inviteStatus, 3)
+    T.eq(d.Total:GetText(), "0", "waits for the server")
+    Fire("CALENDAR_UPDATE_INVITE_LIST")
+    T.eq(d.Total:GetText(), "1")
+    T.eq(GE.Detail(item.key).counts.pending, 40)
+    T.eq(list.items[41].name, "Zz First")
+    T.eq(list.items[42].name, "Aa Maybe")
+    list:SetHeight(1200)
+    view:RenderDetail()
+    Click(list.rows[41].Action)
+    T.eq(invites[1].inviteStatus, 5)
+    Fire("CALENDAR_UPDATE_INVITE_LIST")
+    T.eq(d.Total:GetText(), "0")
+    T.eq(list.rows[42].Action:IsShown(), false, "tentative is not a request")
+    env.canEdit = nil
+    ns.UI.SelectTab("chat")
+    T.eq(errors, {})
+  end)
+
+  T.it("rechecks the open event, player, permission and status options on a confirmation click", function()
+    Reset()
+    env.canEdit = true
+    local e = Event("Kern", 20, 0, { invites = { { name = "Au Tsch", inviteStatus = 6 } } })
+    Event("Angeln", 21, 0, { invites = { { name = "Au Tsch", inviteStatus = 6 } } })
+    local item = GE.List()[1]
+    GE.Open(item)
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    local invite = GE.Detail(item.key).invites[1]
+    openedIndex = 2
+    T.eq(GE.SetStatus(item, invite, 3), false)
+    openedIndex = 1
+    e.invites[1].name = "New Player"
+    T.eq(GE.SetStatus(item, invite, 3), false)
+    e.invites[1].name = "Au Tsch"
+    T.eq(GE.SetStatus(item, invite, 1), false)
+    env.canEdit = false
+    T.eq(GE.SetStatus(item, invite, 3), false)
+    env.canEdit = true
+    nowT.hour = 20
+    T.eq(GE.SetStatus(item, invite, 3), false)
+    T.eq(calls.SetInviteStatus, nil)
+    env.canEdit = nil
+    T.eq(errors, {})
+  end)
+
+  T.it("whispers an online member and uses the calendar for a guest without changing either RSVP", function()
+    Reset()
+    env.canEdit = true
+    local e = Event("Kern", 20, 0, { invites = {} })
+    local view = EventsView()
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    local item, d = view:PickedItem(), view.Detail
+    T.eq(d.Invite:IsShown(), true)
+    Click(d.Invite)
+    local box = d.Invitation
+    box.Edit:SetText("au-tsch")
+    Click(box.Whisper)
+    T.eq(#chat, 1)
+    T.eq(chat[1], { kind = "WHISPER", target = "Au-Tsch", text = "[Guildy] Kern (2026-12-04 20:00) " .. ns.L.EV_INVITE_TEXT })
+    T.eq({ GE.Invite(item, "Au Tsch") }, { nil, ns.L.EV_INVITE_RECENT })
+    T.eq({ GE.Invite(item, "Makira Farron") }, { nil, ns.L.EV_INVITE_OFFLINE })
+    T.eq(GE.Invite(item, "Ran Fred"), nil)
+    T.eq(GE.Invite(item, "Au Tsch", true), nil)
+    T.eq(GE.Invite(item, "Foo", true), nil)
+    env.busy = true
+    T.eq(GE.Invite(item, "Some One", true), nil)
+    env.busy = nil
+    T.eq(calls.EventInvite, nil)
+    box.Edit:SetText("Some One")
+    Click(box.Guest)
+    T.eq(e.guest, "Some-One")
+    T.eq(calls.EventInvite, 1)
+    T.eq(#e.invites, 0)
+    e.invites[1] = { name = "Some-One", inviteStatus = 0 }
+    T.eq({ GE.Invite(item, "some one", true) }, { nil, ns.L.EV_INVITE_EXISTS })
+    e.locked = true
+    T.eq(GE.Invite(item, "New Person", true), nil)
+    e.locked = false
+    env.canEdit = false
+    T.eq(GE.Invite(item, "New Person", true), nil)
+    T.eq(calls.EventInvite, 1)
+    T.eq(calls.SetInviteStatus, nil)
+    T.eq(calls.EventSignUp, nil)
+    env.canEdit = nil
+    ns.UI.SelectTab("chat")
+    T.eq(errors, {})
+  end)
+
+  T.it("links each personal invitation to the right event and never signs up on receipt", function()
+    Reset()
+    Event("Kern", 20, 0)
+    Event("Kern", 21, 0)
+    local list = GE.List()
+    GE.MarkSeen(list)
+    local first = "[Guildy] Kern (2026-12-04 20:00) You're invited!"
+    Fire("CHAT_MSG_WHISPER", first, "Unknown Person")
+    Fire("CHAT_MSG_WHISPER", world.SECRET, "Au-Tsch")
+    T.eq(GE.Invited(list[1]), false)
+    Fire("CHAT_MSG_WHISPER", first, "Au-Tsch")
+    T.eq(GE.Invited(list[1]), true)
+    T.eq(GE.Invited(list[2]), false)
+    local link = Find(printed, GE.LINK):match("|H([^|]+)|h")
+    Fire("CHAT_MSG_WHISPER", "[Guildy] Kern (2026-12-04 21:00) Einladung!", "Au-Tsch")
+    T.eq(GE.Unseen(), 2)
+    GE.reminded = list[2].key
+    env.EventRegistry.callbacks.SetItemRef(nil, link)
+    T.eq(ns.UI.TabView("events").picked, list[1].key)
+    T.eq(calls.EventSignUp, nil)
+    ns.UI.SelectTab("chat")
+    GE.reminded = nil
+    T.eq(errors, {})
+  end)
+
+  T.it("handles an invite that beats the calendar update and selects that event on the next J", function()
+    Reset()
+    env.CommunitiesFrame:Hide()
+    Event("Earlier", 20, 0)
+    Fire("CHAT_MSG_WHISPER", "[Guildy] Later (2026-12-04 21:00) Invitation!", "Au-Tsch")
+    Event("Later", 21, 0)
+    RunTimers(3)
+    local key = GE.List()[2].key
+    local link = Find(printed, GE.LINK):match("|H([^|]+)|h")
+    env.EventRegistry.callbacks.SetItemRef(nil, link)
+    T.eq(ns.UI.IsShown(), false)
+    env.CommunitiesFrame:Show()
+    T.eq(ns.UI.Current(), "events")
+    T.eq(ns.UI.TabView("events").picked, key)
+    T.eq(calls.EventSignUp, nil)
+    ns.UI.SelectTab("chat")
+    T.eq(errors, {})
+  end)
+
+  T.it("reopens a reviewed event for a confirmation after the scan moved on", function()
+    Reset()
+    env.canEdit = true
+    local e = Event("Kern", 20, 0, { desc = E.Description("", true), invites = { { name = "Au Tsch", inviteStatus = 6 } } })
+    Event("Other", 21, 0)
+    local view = EventsView()
+    local list = GE.List()
+    view:Pick(list[1].key)
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    GE.Open(list[2])
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    Click(view.Detail.Review.List.rows[1].Action)
+    T.eq(calls.SetInviteStatus, nil)
+    T.eq(openedIndex, 1)
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    T.eq(e.invites[1].inviteStatus, 3)
+    T.eq(calls.SetInviteStatus, 1)
+    ns.UI.SelectTab("chat")
+    env.canEdit = nil
+    T.eq(errors, {})
+  end)
 
   T.it("shows event times on the player's clock, with the server's behind", function()
     Reset()
