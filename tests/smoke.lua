@@ -2478,8 +2478,8 @@ T.describe("Hall of Fame", function()
     ns.UI.SelectTab("chat")
     Toggle(chatProfs, false)
     T.eq(ns.Settings().chatProfs, nil)
-    -- professions: sharing
-    local share = options.Panels.professions.Share
+    -- general: sharing the own characters' data
+    local share = options.Panels.general.Share
     local shared = ns.Settings().share
     Toggle(share, false)
     T.eq(ns.Settings().share, false)

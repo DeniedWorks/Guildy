@@ -296,11 +296,17 @@ local function BuildGeneral(panel)
   panel.BlizzardWindow:SetPoint("TOPLEFT", panel.EventPost, "BOTTOMLEFT", 0, -4)
   W.Tooltip(panel.BlizzardWindow, ns.WithGuildKey(L.OPTIONS_BLIZZARD_WINDOW), ns.WithGuildKey(L.OPTIONS_BLIZZARD_WINDOW_TIP))
 
+  -- whether Guildy sends what it knows of the player's own characters: not only professions, also gear,
+  -- talents, statistics and the list of characters (Game/Sync.lua)
+  panel.Share = Check(panel, L.SHARE, function(self) ns.Settings().share = self:GetChecked() and true or false end)
+  panel.Share:SetPoint("TOPLEFT", panel.BlizzardWindow, "BOTTOMLEFT", 0, -4)
+  W.Tooltip(panel.Share, L.SHARE, L.SHARE_TIP)
+
   local blizzard = W.Button(panel, L.OPEN_BLIZZARD, function()
     options:Hide()
     UI.ShowBlizzard()
   end, 170, { small = true })
-  blizzard:SetPoint("TOPLEFT", panel.BlizzardWindow, "BOTTOMLEFT", 4, -22)
+  blizzard:SetPoint("TOPLEFT", panel.Share, "BOTTOMLEFT", 4, -14)
 
   -- everything this window changes back to what Guildy ships (sharing is not a look: it stays)
   local reset = W.Button(panel, L.OPTIONS_RESET_ALL, function()
@@ -342,6 +348,7 @@ local function BuildGeneral(panel)
     self.EventRemind:SetChecked(ns.Settings().eventRemind ~= false)
     self.EventPost:SetChecked(ns.Settings().eventPost ~= false)
     self.BlizzardWindow:SetChecked(ns.Settings().blizzardWindow == true)
+    self.Share:SetChecked(ns.Settings().share and true or false)
   end
 end
 
@@ -697,17 +704,9 @@ end
 -- professions --------------------------------------------------------------------------------------------
 local function BuildProfessions(panel)
   local L = ns.L
-  local head = W.Text(panel, "GameFontNormal", L.OPTIONS_SHARE_HEAD)
-  head:SetPoint("TOPLEFT", 4, -2)
-  panel.Share = Check(panel, L.SHARE, function(self) ns.Settings().share = self:GetChecked() and true or false end)
-  panel.Share:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 2, -8)
-  local tip = W.Text(panel, "GameFontDisableSmall", L.SHARE_TIP)
-  tip:SetPoint("TOPLEFT", panel.Share, "BOTTOMLEFT", 26, -2)
-  tip:SetPoint("RIGHT", -12, 0)
-
   -- which cooldown crafts Guildy shows (member tooltip, professions tab): every known one, ticked = shown
   local cdHead = W.Text(panel, "GameFontNormal", L.OPTIONS_CD_HEAD)
-  cdHead:SetPoint("TOPLEFT", tip, "BOTTOMLEFT", -28, -20)
+  cdHead:SetPoint("TOPLEFT", 4, -2)
   local cdTip = W.Text(panel, "GameFontDisableSmall", L.OPTIONS_CD_TIP)
   cdTip:SetPoint("TOPLEFT", cdHead, "BOTTOMLEFT", 0, -4)
   cdTip:SetPoint("RIGHT", -12, 0)
@@ -729,7 +728,6 @@ local function BuildProfessions(panel)
   end
 
   function panel:Refresh()
-    self.Share:SetChecked(ns.Settings().share and true or false)
     local crafts = Crafts()
     local rows = math.ceil(#crafts / 2)
     for i, craft in ipairs(crafts) do
