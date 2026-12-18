@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.36.0
+
+- Fixed: communities loaded slowly or stayed empty. Guildy now asks the game for a community's members and
+  waits until its chat channel is ready before it asks for messages, as Blizzard's window does, and shows
+  them as soon as they arrive. Big communities also redraw far less often. Thanks to Jayshua for the report!
+- New: a "Main" column in the Members tab. It names the main of every alt and marks the mains, and sorting by
+  it puts a player's characters together. Click "Customize" above the list, then the + at the end of the
+  headings. Thanks to theAnton81 for the idea!
+- Changed: the option "Share my professions with Guildy users" is now called "Share my characters' data with
+  Guildy users" and stands on the General tab of the options. It always covered more than professions: also
+  cooldowns, gear, talents, statistics and the list of your characters. Your choice stays as it is.
+
 ## 1.35.0
 
 - New: "Set main..." completes the name while you type. Guildy adds the first guild member whose name starts
