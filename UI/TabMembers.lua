@@ -16,6 +16,7 @@ local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "
 local COLUMNS = {
   { key = "level", width = 34, desc = true, fixed = true },
   { key = "name", width = 175, fixed = true },
+  { key = "main", width = 120 }, -- an alt's main (CurseForge, theAnton81); hidden until the player adds it
   { key = "class", width = 80 }, -- hidden until the player adds it
   { key = "rank", width = 100 },
   { key = "ilvl", width = 44, desc = true },
@@ -32,9 +33,9 @@ local UNSORTED = { note = true, officerNote = true, myNote = true }
 local X_FROM = 60 -- a heading at least this wide has room for its x while customizing
 -- The columns the player can hide (settings.memberColumns[key] = false); level and name always stay.
 -- The last column that shows reaches to the right edge, whatever its width.
-UI.MEMBER_COLUMNS = { "class", "rank", "ilvl", "score", "zone", "lastOnline", "joined", "guildy", "note", "officerNote", "myNote" }
+UI.MEMBER_COLUMNS = { "main", "class", "rank", "ilvl", "score", "zone", "lastOnline", "joined", "guildy", "note", "officerNote", "myNote" }
 -- The columns that only show once the player adds them (settings.memberColumns[key] = true)
-local OPTIONAL = { joined = true, class = true, myNote = true }
+local OPTIONAL = { main = true, joined = true, class = true, myNote = true }
 local function ColumnOff(key)
   local chosen = ns.Settings().memberColumns
   if OPTIONAL[key] then return not (type(chosen) == "table" and chosen[key] == true) end
@@ -699,15 +700,19 @@ local function Build(panel)
     -- rest of its row stays grey, it is the main's own (offline) data.
     local name, nameAlpha = UI.MemberNameText(m.name, m.classFile, m.online or item.via ~= nil, view.style)
     name = UI.WithRankMark(name, m.rankIndex)
+    local tag = view.hidden.main and "  |cff8f8268" .. L.TWINK .. "|r" or "" -- (the Main column says it)
     if item.child then
-      name = "      " .. name .. "  |cff8f8268" .. L.TWINK .. "|r"
+      name = "      " .. name .. tag
     elseif m.mainKey and m.mainKey ~= m.key then
-      name = name .. "  |cff8f8268" .. L.TWINK .. "|r"
+      name = name .. tag
     end
     if item.more then name = name .. "  |cff8f8268+" .. item.more .. "|r" end
     c.name:SetText(name)
     c.zone:SetText(m.zone or "")
     c.rank:SetText(m.rank or "")
+    -- an alt names its main, a main with alts says so, anyone else stays empty
+    local isAlt = m.mainKey and m.mainKey ~= m.key
+    c.main:SetText(isAlt and ns.DisplayName(m.mainName) or m.mainKey and L.COL_MAIN or "")
     c.class:SetText(m.classFile and ClassLabel(m.classFile) or "")
     c.ilvl:SetText(m.ilvl and (string.format("%.1f", m.ilvl / 10):gsub("%.", L.DECIMAL_MARK)) or "")
     -- the score belongs to the player: on the main (or a character without family), not on its twinks
@@ -983,6 +988,11 @@ local function Build(panel)
       if not next(self.filter.notRank) then self.filter.notRank = nil end
     end
 
+    -- (the Main column, and sorting by it: a player's characters together)
+    for _, m in ipairs(members) do
+      local main = m.mainKey and byKey[m.mainKey]
+      m.mainName = main and main.name or nil
+    end
     -- the player is online even when only a twink is: an offline main with an online twink counts as
     -- online, its row says on which twink (Ran Fred stayed under Offline while on Forever Andy, 2026-12-14)
     local onlineVia = {}

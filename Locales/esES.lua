@@ -446,6 +446,7 @@ ns.LocaleTables.esES = {
   COL_RANK = "Rango",
   COL_PROFS = "Prof.",
   COL_LASTONLINE = "Últ. conexión",
+  COL_MAIN = "Principal",
   COL_JOINED = "Antigüedad",
   COL_CLASS = "Clase",
   MEMBER_SINCE = "Miembro desde",

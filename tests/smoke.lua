@@ -2379,6 +2379,25 @@ T.describe("Hall of Fame", function()
       end
     end
     T.eq({ marked, plain }, { true, true })
+    -- the Main column: an alt names its main there instead of the tag after its name, the main says so,
+    -- and sorting by it puts a player's characters together (CurseForge, theAnton81)
+    members:ToggleColumn("main")
+    local cells, places = {}, {}
+    members.sort, members.desc = "main", false
+    members:Refresh()
+    for i, row in ipairs(members.List.rows) do
+      if row:IsShown() and row.member then
+        cells[row.member.key] = row.Cells.main:GetText()
+        places[row.member.key] = i
+        if row.member.key == twink.key then
+          T.eq(row.Cells.name:GetText():find(ns.L.TWINK .. "|r", 1, true), nil)
+        end
+      end
+    end
+    T.eq({ cells[twink.key], cells[main.key] }, { main.name, ns.L.COL_MAIN })
+    T.eq(math.abs(places[twink.key] - places[main.key]), 1)
+    members:LoadSort()
+    members:ToggleColumn("main")
     Toggle(lists.Twinks, true)
     -- in sections, the main stands under Online with the online twink right under it; the header
     -- still counts characters online
@@ -2655,7 +2674,11 @@ T.describe("Hall of Fame", function()
     T.eq(view.AddColumn:IsShown(), true) -- the player's own notes are still to add
     view:ToggleColumn("myNote")
     T.eq(view.Headers.myNote:IsShown(), true)
+    T.eq(view.AddColumn:IsShown(), true) -- the main is still to add
+    view:ToggleColumn("main")
+    T.truthy(Shown():find("name main class ", 1, true), Shown())
     T.eq(view.AddColumn:IsShown(), false) -- nothing is hidden: nothing to add
+    view:ToggleColumn("main")
     view:ToggleColumn("myNote")
     view:ToggleColumn("class")
     view:ToggleColumn("joined")
@@ -2672,9 +2695,9 @@ T.describe("Hall of Fame", function()
     T.eq(Shown():find("rank", 1, true), nil)
     T.eq(view.AddColumn:IsShown(), true)
     local items = view:ColumnItems()
-    T.eq({ #items, items[1].isTitle, items[2].text, items[3].text, items[4].text, items[5].text },
-      { 5, true, ns.L.COL_CLASS, ns.L.COL_RANK, ns.L.COL_JOINED, ns.L.COL_MYNOTE })
-    items[3].onClick()
+    T.eq({ #items, items[1].isTitle, items[2].text, items[3].text, items[4].text, items[5].text, items[6].text },
+      { 6, true, ns.L.COL_MAIN, ns.L.COL_CLASS, ns.L.COL_RANK, ns.L.COL_JOINED, ns.L.COL_MYNOTE })
+    items[4].onClick()
     T.eq(view.AddColumn:IsShown(), true)
     T.eq(settings.memberColumns, nil)
     T.eq(view.Headers.rank:IsShown(), true)

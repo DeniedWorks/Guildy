@@ -447,6 +447,7 @@ ns.LocaleTables.koKR = {
   COL_RANK = "직책",
   COL_PROFS = "전문 기술",
   COL_LASTONLINE = "마지막 접속",
+  COL_MAIN = "본캐",
   COL_JOINED = "가입 기간",
   COL_CLASS = "직업",
   MEMBER_SINCE = "가입일",

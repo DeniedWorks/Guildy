@@ -446,6 +446,7 @@ ns.LocaleTables.deDE = {
   COL_RANK = "Rang",
   COL_PROFS = "Berufe",
   COL_LASTONLINE = "Zuletzt",
+  COL_MAIN = "Main",
   COL_JOINED = "Dabei seit",
   COL_CLASS = "Klasse",
   MEMBER_SINCE = "Mitglied seit",

@@ -446,6 +446,7 @@ ns.LocaleTables.enUS = {
   COL_RANK = "Rank",
   COL_PROFS = "Profs",
   COL_LASTONLINE = "Last online",
+  COL_MAIN = "Main",
   COL_JOINED = "Member for",
   COL_CLASS = "Class",
   MEMBER_SINCE = "Member since",

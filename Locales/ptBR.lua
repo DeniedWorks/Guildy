@@ -446,6 +446,7 @@ ns.LocaleTables.ptBR = {
   COL_RANK = "Posto",
   COL_PROFS = "Prof.",
   COL_LASTONLINE = "Último acesso",
+  COL_MAIN = "Principal",
   COL_JOINED = "Antiguidade",
   COL_CLASS = "Classe",
   MEMBER_SINCE = "Membro desde",

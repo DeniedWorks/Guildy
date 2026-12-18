@@ -123,6 +123,9 @@ local GETTERS = {
   score = function(m) return m.score or -1 end,
   -- the day the member joined (Core/Tenure.lua), members without one after everyone
   joined = function(m) return m.joinedDay or math.huge end,
+  -- set by the members tab: the player's main, so a player's characters stand together; those without
+  -- alts after everyone
+  main = function(m) return m.mainName and ns.Names.Lower(m.mainName) or "\255" end,
 }
 
 -- Browsing the character pages (UI/CharacterPage.lua): order is the member keys as the members list

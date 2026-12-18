@@ -446,6 +446,7 @@ ns.LocaleTables.frFR = {
   COL_RANK = "Rang",
   COL_PROFS = "Métiers",
   COL_LASTONLINE = "Connexion",
+  COL_MAIN = "Main",
   COL_JOINED = "Ancienneté",
   COL_CLASS = "Classe",
   MEMBER_SINCE = "Membre depuis",

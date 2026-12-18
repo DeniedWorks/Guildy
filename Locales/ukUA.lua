@@ -448,6 +448,7 @@ ns.LocaleTables.ukUA = {
   COL_RANK = "Звання",
   COL_PROFS = "Проф.",
   COL_LASTONLINE = "Востаннє",
+  COL_MAIN = "Основа",
   COL_JOINED = "У гільдії",
   COL_CLASS = "Клас",
   MEMBER_SINCE = "У гільдії",
