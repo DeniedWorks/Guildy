@@ -432,7 +432,12 @@ local function Build(panel)
     for _, m in ipairs(members) do
       if m.online then online = online + 1 end
     end
-    self.Count:SetText(selectedClub and not selectedInvite and L.ONLINE_COUNT:format(online, #members) or "")
+    local shown = selectedClub and not selectedInvite
+    if shown and #members == 0 and not ns.Communities.MembersReady(selectedClub) then
+      self.Count:SetText(L.MODEL_LOADING)
+    else
+      self.Count:SetText(shown and L.ONLINE_COUNT:format(online, #members) or "")
+    end
     local canInvite = selectedClub ~= nil and not selectedInvite and ns.Communities.CanInvite(selectedClub)
     self.InviteSend:SetShown(canInvite)
     self.Members:SetItems(members)
@@ -484,6 +489,7 @@ local function Build(panel)
       if kind == "community" and clubId == selectedClub then self:RenderChat() end
       return
     end
+    if event == "COMMUNITY" and kind == "members" then return self:RenderMembers() end
     self:Render()
   end
 

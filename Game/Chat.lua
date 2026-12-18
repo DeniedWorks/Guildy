@@ -191,13 +191,20 @@ local function NothingOlder(key, mark)
   return last ~= nil and last.mark == mark and not Pending(key) and ns.Now() - last.ts < ASKED_KEEP
 end
 
+-- Whether the client has not subscribed to a stream yet. FocusStream subscribes, the server answers a
+-- moment later (CLUB_STREAM_SUBSCRIBED); before that Blizzard's window asks for no messages
+-- (CommunitiesFrameMixin:SelectStream), and a request made then counted as "nothing older" here.
+local function Unsubscribed(clubId, streamId)
+  return C_Club.IsSubscribedToStream ~= nil and ns.Try(C_Club.IsSubscribedToStream, clubId, streamId) == false
+end
+
 -- The same for any club stream (communities)
 function Chat.StreamState(clubId, streamId)
   if not clubId or not streamId or ns.ChatLockdown() or ns.AnySecret(clubId, streamId) or not C_Club or not C_Club.GetMessageRanges then
     return nil
   end
   local key = StreamKey(clubId, streamId)
-  if Pending(key) then return "loading" end
+  if Pending(key) or Unsubscribed(clubId, streamId) then return "loading" end
   local oldest, mark = OldestMark(clubId, streamId)
   if oldest and ns.Try(C_Club.IsBeginningOfStream, clubId, streamId, oldest) then return "start" end
   if NothingOlder(key, mark) then return "start" end
@@ -219,6 +226,7 @@ end
 -- The same for any club stream (communities)
 function Chat.StreamLoadOlder(clubId, streamId)
   if not clubId or not streamId or ns.ChatLockdown() or ns.AnySecret(clubId, streamId) or not C_Club or not C_Club.RequestMoreMessagesBefore then return false end
+  if Unsubscribed(clubId, streamId) then return false end -- asked once it is (Chat.OnSubscribed)
   local key = StreamKey(clubId, streamId)
   local oldest, mark = OldestMark(clubId, streamId)
   if oldest and ns.Try(C_Club.IsBeginningOfStream, clubId, streamId, oldest) then return false end
@@ -228,6 +236,15 @@ function Chat.StreamLoadOlder(clubId, streamId)
   asked[key] = { mark = mark, ts = ns.Now() }
   ns.Ask("RequestMoreMessagesBefore", C_Club.RequestMoreMessagesBefore, clubId, streamId, oldest, oldest and CLUB_MORE or CLUB_LINES)
   return true
+end
+
+-- The client subscribed to a stream (CLUB_STREAM_SUBSCRIBED): the guild channel the chat tab shows gets
+-- its first page now (a community's: Communities.OnSubscribed)
+function Chat.OnSubscribed(clubId, streamId)
+  if ns.AnySecret(clubId, streamId) or not focused or focused[1] ~= clubId or focused[2] ~= streamId then return end
+  local kind = focused.kind or "guild"
+  if #Chat.History(kind, Chat.WINDOW) < Chat.WINDOW then Chat.LoadOlder(kind) end
+  ns.Fire("CHAT", kind)
 end
 
 -- What the history of a stream looks like to Guildy (/guildy communitydebug)

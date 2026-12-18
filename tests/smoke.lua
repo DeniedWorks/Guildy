@@ -1789,6 +1789,66 @@ T.describe("Harvest", function()
     T.eq(errors, {})
   end)
 
+  -- CurseForge, Jayshua (2026-12-15): a community loaded slowly or not at all under Guildy
+  T.it("loads a community's members and chat the way Blizzard's window does", function()
+    local saved = env.C_Club
+    local subscribed, ready, history = false, false, false
+    local asked, membersAsked, reads = 0, {}, 0
+    local function Id(n) return { epoch = (1800000000 + n) * 1000000, position = n } end
+    env.C_Club = setmetatable({
+      GetGuildClubId = function() return 7 end,
+      GetSubscribedClubs = function() return { { clubId = 9, name = "Zander", clubType = 1 } } end,
+      GetStreams = function() return { { streamId = 2, name = "General", sortOrder = 1 } } end,
+      FocusStream = function() return true end,
+      IsSubscribedToStream = function() return subscribed end,
+      RequestMoreMessagesBefore = function() asked = asked + 1 end,
+      GetMessageRanges = function() return history and { { oldestMessageId = Id(1), newestMessageId = Id(1) } } or {} end,
+      GetMessagesInRange = function() return { { messageId = Id(1), content = "hi", author = { name = "Bo" } } } end,
+      IsBeginningOfStream = function() return history end,
+      FocusMembers = function(clubId) membersAsked[#membersAsked + 1] = clubId end,
+      AreMembersReady = function() return ready end,
+      GetClubMembers = function() reads = reads + 1 return ready and { 1 } or {} end,
+      GetMemberInfo = function() return { name = "Bo", presence = 1, level = 20 } end,
+    }, { __index = function() return function() end end })
+    env.CommunitiesFrame:Show()
+    ns.UI.SelectTab("overview")
+    ns.UI.SelectTab("communities")
+    local view = ns.UI.TabView("communities")
+    -- the members are asked for once, and the count says they are on their way
+    T.eq(membersAsked, { 9 })
+    T.eq(view.Count:GetText(), ns.L.MODEL_LOADING)
+    -- no messages are asked for before the client subscribed: an early request counted as "nothing older"
+    T.eq(asked, 0)
+    T.eq(ns.Communities.HistoryState(9, 2), "loading")
+    subscribed = true
+    Fire("CLUB_STREAM_SUBSCRIBED", 9, 2)
+    T.eq(asked, 1)
+    -- the history is drawn when it arrives, not with a timer seconds later
+    local drawn = 0
+    local render = view.RenderChat
+    view.RenderChat = function(...) drawn = drawn + 1 return render(...) end
+    history = true
+    Fire("CLUB_MESSAGE_HISTORY_RECEIVED", 9, 2)
+    T.eq(drawn, 1)
+    view.RenderChat = render
+    -- a burst of member events draws the members once; the guild's do nothing here
+    ready, reads = true, 0
+    RunTimers()
+    reads = 0
+    Fire("CLUB_MEMBERS_UPDATED", 9)
+    for _ = 1, 50 do Fire("CLUB_MEMBER_PRESENCE_UPDATED", 9, 1, 1) end
+    T.eq(reads, 0)
+    RunTimers()
+    T.eq(reads, 1)
+    T.eq(view.Count:GetText(), ns.L.ONLINE_COUNT:format(1, 1))
+    Fire("CLUB_MEMBER_PRESENCE_UPDATED", 7, 1, 1)
+    RunTimers()
+    T.eq(reads, 1)
+    ns.UI.SelectTab("overview")
+    env.C_Club = saved
+    T.eq(errors, {})
+  end)
+
   T.it("builds a queue of online, not yet read members", function()
     local now = 1700000000
     local members = {
