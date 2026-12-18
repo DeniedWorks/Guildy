@@ -990,8 +990,8 @@ local function Build(panel)
 
     -- (the Main column, and sorting by it: a player's characters together)
     for _, m in ipairs(members) do
-      local main = m.mainKey and byKey[m.mainKey]
-      m.mainName = main and main.name or nil
+      local mainOf = m.mainKey and byKey[m.mainKey]
+      m.mainName = mainOf and mainOf.name or nil
     end
     -- the player is online even when only a twink is: an offline main with an online twink counts as
     -- online, its row says on which twink (Ran Fred stayed under Offline while on Forever Andy, 2026-12-14)
