@@ -12,6 +12,8 @@ ns.GameEvents = GE
 local E = ns.Events
 
 GE.CREATE_TIMEOUT = 15  -- seconds without the new event in the list or an error: it failed
+GE.OPEN_WAIT = 3        -- seconds to wait before asking for an event again
+GE.ACTION_TIMEOUT = 15  -- seconds to let a roster change wait for the calendar
 GE.LOAD_GAP = 30        -- seconds between two OpenCalendar calls
 GE.TICK = 20            -- seconds between two looks at the reminders
 GE.RUNNING = 120        -- minutes an event stays in the list after its start
@@ -23,7 +25,7 @@ local cache = {}        -- key -> { creator, description, inviteType, locked, in
 local opened            -- key of the event the client holds open
 local pendingOpen       -- { key, at }: asked to open, not open yet
 local pendingAnswer     -- { key, answer }: answer once that event is open
-local pendingAction     -- { key, run }: run once that event is open (the menu on a name)
+local pendingAction     -- { key, run, expires, failure }: a roster change or the menu on a name
 local posted = {}       -- key -> true: the guild chat reminder went out (here or seen in chat)
 local created = {}      -- key -> true: created from this client in this session
 local creating          -- { title, stamp, key, at }
@@ -192,13 +194,23 @@ local function Place(item)
   return sel.offsetMonths or sel.offsetMonth or 0, sel.monthDay, sel.eventIndex -- (docs: offsetMonths; Blizzard reads offsetMonth)
 end
 
+local function FinishAction(open)
+  local action = pendingAction
+  pendingAction = nil
+  if open and Clock() < action.expires then
+    ns.SafeCall(action.run, true)
+  elseif action.failure then
+    ns.Print(action.failure)
+  end
+end
+
 -- Opens an event of the list in the client. Never while Blizzard's calendar is shown (it holds its own).
 function GE.Open(item)
   local C = Cal()
   if not (C and item and C.OpenEvent and C.GetGuildEventSelectionInfo) or BlizzardShown() then return false end
-  if pendingAction and pendingAction.key ~= item.key then pendingAction = nil end
+  if pendingAction and pendingAction.key ~= item.key then FinishAction(false) end
   -- asked for this one a moment ago: its answer is on the way
-  if pendingOpen and pendingOpen.key == item.key and Clock() - pendingOpen.at < 3 then return true end
+  if pendingOpen and pendingOpen.key == item.key and Clock() - pendingOpen.at < GE.OPEN_WAIT then return true end
   local offset, day, index = Place(item)
   if not offset then
     Trace("open %s: no place in the calendar", item.title)
@@ -342,11 +354,7 @@ function GE.OnOpenEvent(calendarType)
     pendingAnswer = nil
     GE.Answer(GE.Find(key), answer)
   end
-  if pendingAction and pendingAction.key == key then
-    local action = pendingAction
-    pendingAction = nil
-    if Clock() - action.at < 3 then ns.SafeCall(action.run, true) end
-  end
+  if pendingAction and pendingAction.key == key then FinishAction(true) end
   ns.Fire("EVENTS", "detail", key)
   if filling and not fillTimer then FillNext() end
 end
@@ -366,7 +374,6 @@ end
 local INVITE_NORMAL = 0 -- Enum.CalendarInviteType.Normal: invited by name (answered "available")
 
 local INVITE_SIGNUP = 1 -- Enum.CalendarInviteType.Signup
-local NOT_SIGNED_UP = 7 -- Enum.CalendarStatus.NotSignedup
 
 -- The answers the player can give now, in order, as Blizzard's own window offers them: a sign-up event
 -- (a guild event with invite type Signup) has "yes" and "maybe" until answered, then only "remove" (and
@@ -385,8 +392,9 @@ function GE.Choices(item)
   end
   local signup = detail == nil or detail.inviteType == INVITE_SIGNUP or detail.inviteType == nil
   if signup then
-    local status = detail and (detail.myStatus or detail.status) or item.status
-    if status == NOT_SIGNED_UP or E.Answer(status) == "open" then return { "yes", "maybe" } end
+    local status = detail and (detail.myStatus or detail.status)
+    local answer = status and E.Answer(status) or item.answer
+    if answer == "open" then return { "yes", "maybe" } end
     if GE.IsCreator(item.key) then return {} end
     return { "remove" }
   end
@@ -478,13 +486,19 @@ end
 
 -- Who may edit the event manages its invites (Blizzard's menu on a name): their status, moderator, removal.
 -- The event must be open; when it is not, it is opened and run(true) comes once it is.
-function GE.WithOpen(item, run)
+-- A roster change has a failure message and waits longer than a right-click menu.
+function GE.WithOpen(item, run, failure)
   if BlizzardShown() then return false end
+  if pendingAction then FinishAction(false) end
   if opened == item.key and OpenedInfo() == item.key then run(false) return true end
-  pendingAction = { key = item.key, run = run, at = Clock() }
-  if GE.Open(item) then return true end
-  pendingAction = nil
-  return false
+  local wait = failure and GE.ACTION_TIMEOUT or GE.OPEN_WAIT
+  local action = { key = item.key, run = run, expires = Clock() + wait, failure = failure }
+  pendingAction = action
+  if not GE.Open(item) then pendingAction = nil return false end
+  C_Timer.After(wait, function()
+    if pendingAction == action then FinishAction(false) end
+  end)
+  return true
 end
 
 -- The open event and invite order can change between clicks.
@@ -579,19 +593,6 @@ end
 
 function GE.Creating()
   return creating ~= nil
-end
-
--- The first count letters of a text (UTF-8)
-local function Letters(text, count)
-  local n = 0
-  for i = 1, #text do
-    local byte = text:byte(i)
-    if byte < 128 or byte >= 192 then
-      n = n + 1
-      if n > count then return text:sub(1, i - 1) end
-    end
-  end
-  return text
 end
 
 -- Guild chat on the next key press ------------------------------------------------------------------------
@@ -704,11 +705,11 @@ local function CalendarTitle(C, kind, title)
     if type(textures) ~= "table" or #textures == 0 then
       -- a dungeon's name alone is recognized by the Events tab
       local typed = E.TypedTitle(kind, title, GE.Labels())
-      if Letters(typed, E.TITLE_MAX) == typed then title = typed end
+      if E.Letters(typed, E.TITLE_MAX) == typed then title = typed end
       kind = "other"
     end
   end
-  return Letters(title, E.TITLE_MAX), kind
+  return E.Letters(title, E.TITLE_MAX), kind
 end
 
 -- Sets the event the client holds (new or opened) and sends it with send (AddEvent | UpdateEvent); the
@@ -929,7 +930,7 @@ end
 FillNext = function()
   if not filling or fillTimer then return end
   local wait = 2.5
-  if not (BlizzardShown() or InCombat() or (pendingOpen and Clock() - pendingOpen.at < 3)) then
+  if not (BlizzardShown() or InCombat() or pendingAction or (pendingOpen and Clock() - pendingOpen.at < GE.OPEN_WAIT)) then
     local next
     for _, item in ipairs(GE.List()) do
       local detail = cache[item.key]

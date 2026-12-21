@@ -94,6 +94,19 @@ function Events.Answer(status)
   return ANSWERS[status] or "open"
 end
 
+-- The first count letters of a text (UTF-8)
+function Events.Letters(text, count)
+  local n = 0
+  for i = 1, #text do
+    local byte = text:byte(i)
+    if byte < 128 or byte >= 192 then
+      n = n + 1
+      if n > count then return text:sub(1, i - 1) end
+    end
+  end
+  return text
+end
+
 -- Older events also have auto-approval off, so use a marker.
 local REVIEW = "[Guildy: Confirmation required]"
 
@@ -101,7 +114,7 @@ function Events.Description(text, review)
   text = text or ""
   if not review then return text end
   local description = REVIEW .. (text ~= "" and "\n" .. text or "")
-  if #description > Events.DESC_MAX then return nil end
+  if Events.Letters(description, Events.DESC_MAX) ~= description then return nil end
   return description
 end
 

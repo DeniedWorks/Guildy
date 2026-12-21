@@ -49,6 +49,15 @@ T.describe("Events", function()
     T.eq(E.Description(string.rep("a", E.DESC_MAX), false), string.rep("a", E.DESC_MAX))
   end)
 
+  T.it("counts UTF-8 letters including the confirmation notice and newline", function()
+    local room = E.DESC_MAX - #E.Description("", true) - 1
+    for _, letter in ipairs({ "Ж", "한", "🌙" }) do
+      local text = string.rep(letter, room)
+      T.eq({ E.ReadDescription(E.Description(text, true)) }, { text, true })
+      T.eq(E.Description(text .. letter, true), nil)
+    end
+  end)
+
   T.it("counts only confirmed players toward a reviewed roster", function()
     local invites = {}
     for status = 0, 8 do invites[#invites + 1] = { status = status, answer = E.Answer(status) } end

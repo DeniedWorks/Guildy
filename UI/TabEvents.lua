@@ -516,12 +516,12 @@ local function BuildReview(view, d)
       if not item or item.key ~= row.key or not invite.action then return end
       local ok = GE.WithOpen(item, function()
         if view.picked ~= item.key or UI.Current() ~= "events" or not UI.IsShown()
-          or view.Form:IsShown() or not d.Review:IsShown() then return end
+          or view.Form:IsShown() or not d.Review:IsShown() then return ns.Print(L.EV_ERR_STATUS) end
         if not GE.SetStatus(item, invite, invite.action) then
           ns.Print(L.EV_ERR_STATUS)
           GE.Open(item)
         end
-      end)
+      end, L.EV_ERR_STATUS)
       if not ok then ns.Print(L.EV_ERR_STATUS) end
     end, 100, { small = true, maxWidth = 136 })
     row.Action:SetPoint("RIGHT", -4, 0)

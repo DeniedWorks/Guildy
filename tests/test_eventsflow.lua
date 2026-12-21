@@ -219,6 +219,21 @@ T.describe("Guild events", function()
     T.eq(errors, {})
   end)
 
+  T.it("uses the list answer until the opened event supplies a status", function()
+    Reset()
+    local e = Event("Kern", 20, 0, { inviteType = 1 })
+    local item = GE.List()[1]
+    GE.Open(item)
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    GE.Answer(item, "yes")
+    T.eq(item.answer, "yes")
+    T.eq(GE.Choices(item), { "remove" }, "the list status has not caught up with the answer")
+    e.status = 7
+    Fire("CALENDAR_UPDATE_INVITE_LIST")
+    T.eq(GE.Choices(item), { "yes", "maybe" }, "an explicit calendar status takes precedence")
+    T.eq(errors, {})
+  end)
+
   T.it("lets who may edit set their own status and manage the others from a right-click", function()
     Reset()
     env.canEdit = true
@@ -1118,12 +1133,16 @@ T.describe("Guild events", function()
     T.eq(errors, {})
   end)
 
-  T.it("reopens a reviewed event for a confirmation after the scan moved on", function()
+  local function QueueReview(status)
     Reset()
     env.canEdit = true
-    local e = Event("Kern", 20, 0, { desc = E.Description("", true), invites = { { name = "Au Tsch", inviteStatus = 6 } } })
+    local invite = { name = "Au Tsch", inviteStatus = status }
+    Event("Kern", 20, 0, { desc = E.Description("", true), invites = { invite } })
     Event("Other", 21, 0)
+    Event("Not scanned", 22, 0)
     local view = EventsView()
+    GE.Fill(false)
+    RunTimers(1)
     local list = GE.List()
     view:Pick(list[1].key)
     Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
@@ -1132,9 +1151,49 @@ T.describe("Guild events", function()
     Click(view.Detail.Review.List.rows[1].Action)
     T.eq(calls.SetInviteStatus, nil)
     T.eq(openedIndex, 1)
+    return invite
+  end
+
+  T.it("confirms once when reopening the reviewed event takes more than three seconds", function()
+    local invite = QueueReview(6)
+    clock = clock + 5
+    GE.Fill(true)
+    T.eq(openedIndex, 1, "the background scan waits for the confirmation")
     Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
-    T.eq(e.invites[1].inviteStatus, 3)
+    T.eq(invite.inviteStatus, 3)
+    RunTimers(1)
+    T.eq(openedIndex, 3, "the background scan resumes")
     T.eq(calls.SetInviteStatus, 1)
+    T.eq(Find(printed, ns.L.EV_ERR_STATUS), nil)
+    ns.UI.SelectTab("chat")
+    env.canEdit = nil
+    T.eq(errors, {})
+  end)
+
+  T.it("reports a timed out standby click and ignores a late open", function()
+    local invite = QueueReview(3)
+    clock = clock + GE.ACTION_TIMEOUT
+    RunTimers(1)
+    T.truthy(Find(printed, ns.L.EV_ERR_STATUS))
+    printed = {}
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    T.eq(invite.inviteStatus, 3)
+    T.eq(calls.SetInviteStatus, nil)
+    T.eq(Find(printed, ns.L.EV_ERR_STATUS), nil)
+    ns.UI.SelectTab("chat")
+    env.canEdit = nil
+    T.eq(errors, {})
+  end)
+
+  T.it("reports a superseded confirmation without applying it on a later open", function()
+    local invite = QueueReview(6)
+    local list = GE.List()
+    GE.Open(list[2])
+    T.truthy(Find(printed, ns.L.EV_ERR_STATUS))
+    GE.Open(list[1])
+    Fire("CALENDAR_OPEN_EVENT", "GUILD_EVENT")
+    T.eq(calls.SetInviteStatus, nil)
+    T.eq(invite.inviteStatus, 6)
     ns.UI.SelectTab("chat")
     env.canEdit = nil
     T.eq(errors, {})
