@@ -108,7 +108,8 @@ function Events.Letters(text, count)
 end
 
 -- Older events also have auto-approval off, so use a marker.
-local REVIEW = "[Guildy: Confirmation required]"
+local REVIEW = "[Guildy:R]"
+local LEGACY_REVIEW = "[Guildy: Confirmation required]"
 
 function Events.Description(text, review)
   text = text or ""
@@ -120,8 +121,8 @@ end
 
 function Events.ReadDescription(text)
   text = text or ""
-  if text == REVIEW then return "", true end
-  if text:sub(1, #REVIEW + 1) == REVIEW .. "\n" then return text:sub(#REVIEW + 2), true end
+  local first = text:match("^[^\n]*")
+  if first == REVIEW or first == LEGACY_REVIEW then return text:sub(#first + 2), true end
   return text, false
 end
 

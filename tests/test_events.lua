@@ -49,8 +49,23 @@ T.describe("Events", function()
     T.eq(E.Description(string.rep("a", E.DESC_MAX), false), string.rep("a", E.DESC_MAX))
   end)
 
+  T.it("writes the short marker and recognizes either marker only as the entire first line", function()
+    T.eq(E.Description("", true), "[Guildy:R]")
+    T.eq(E.Description("Raid", true), "[Guildy:R]\nRaid")
+    for _, marker in ipairs({ "[Guildy:R]", "[Guildy: Confirmation required]" }) do
+      T.eq({ E.ReadDescription(marker) }, { "", true })
+      local text, review = E.ReadDescription(marker .. "\nRaid\nBring water")
+      T.eq({ text, review }, { "Raid\nBring water", true })
+      T.eq(E.Description(text, review), "[Guildy:R]\nRaid\nBring water")
+      for _, ordinary in ipairs({ marker .. " Raid", "Raid\n" .. marker }) do
+        T.eq({ E.ReadDescription(ordinary) }, { ordinary, false })
+      end
+    end
+  end)
+
   T.it("counts UTF-8 letters including the confirmation notice and newline", function()
     local room = E.DESC_MAX - #E.Description("", true) - 1
+    T.eq(room, 244)
     for _, letter in ipairs({ "Ж", "한", "🌙" }) do
       local text = string.rep(letter, room)
       T.eq({ E.ReadDescription(E.Description(text, true)) }, { text, true })

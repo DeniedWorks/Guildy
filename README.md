@@ -43,7 +43,7 @@ Select the saved event and click **Invite**. Enter a character's first and last 
 
 Invitations leave the decision to sign up with the player. The separate **Invite to group** action on a name is for forming the party or raid.
 
-The calendar stores the roster and a short first line in the description, `[Guildy: Confirmation required]`. Leave that line in place if you edit the event in Blizzard's calendar. Guildy hides it in its editor and warns if the description is too long. Older versions can still sign up but show their usual combined count.
+The calendar stores the roster. For events that require confirmation, Guildy puts `[Guildy:R]` on the first line of the description, leaving 244 characters for your text. Leave that line in place if you edit the event in Blizzard's calendar. Guildy hides the marker in its editor and still recognizes the longer marker on existing events. Older versions can still sign up but show their usual combined count.
 
 ## Where the data comes from
 
